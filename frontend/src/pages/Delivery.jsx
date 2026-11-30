@@ -229,6 +229,9 @@ export default function Delivery() {
                   : 'Chưa có định vị, gọi khách hỏi đường'}</p>
               )}
               {order.delivery_slot && <p className="delivery-meta">🕒 {DELIVERY_SLOT_LABEL[order.delivery_slot]}</p>}
+              {order.store_take?.length > 0 && !order.store_pickups?.length && (
+                <p className="delivery-pickup">🏬 Qua <b>Cửa hàng Nguyễn Cao</b> lấy: {order.store_take.map((p) => `${p.product_name} ${p.weight_kg > 0 ? `${String(Math.round(p.quantity * p.weight_kg * 10) / 10).replace('.', ',')} kg` : `${String(p.quantity).replace('.', ',')} ${p.unit}`}`).join(', ')}</p>
+              )}
               {order.store_pickups?.length > 0 && (
                 <p className="delivery-pickup">🏬 Qua <b>Cửa hàng Nguyễn Cao</b> lấy: {order.store_pickups.map((p) => `${p.product_name} ${p.weight_kg > 0 ? `${String(Math.round(p.quantity * p.weight_kg * 10) / 10).replace('.', ',')} kg` : `${p.quantity} ${p.unit}`}${p.status === 'requested' ? ' (cửa hàng chưa nhận lệnh)' : ''}`).join(', ')}</p>
               )}

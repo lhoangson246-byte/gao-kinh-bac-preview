@@ -15,7 +15,7 @@ import { assertGuestOrderCapacity } from '../abuse.js';
 import { readLocation } from './addresses.js';
 import { promoGiftFor } from '../promotions.js';
 import { attachItems } from '../order-lists.js';
-import { MAIN, ONLINE_STOCK_SQL, moveStock, onlineWarehouseOf } from '../inventory.js';
+import { MAIN, ONLINE_STOCK_SQL, STORE, moveStock, onlineWarehouseOf, roundQty, warehouseName } from '../inventory.js';
 import { loyaltyProfile, refundPoints, spendPoints } from '../loyalty.js';
 import { notifyNewOrder, notifyTransferReported, siteOrigin } from '../push.js';
 import { trackOrder, trackOrdersByPhone } from '../order-tracking.js';
@@ -107,17 +107,28 @@ export function placeOrder({
     );
     const insItem = db.prepare(
       `INSERT INTO order_items (order_id, product_id, product_name, unit, price, quantity, cost_price,
-                                points_per_unit, is_reward, warehouse)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+                                points_per_unit, is_reward, warehouse, other_qty, other_warehouse)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
     );
+    const getStock = db.prepare('SELECT stock, stock_bs FROM products WHERE id = ?');
     // Trừ kho có điều kiện: nếu người khác vừa mua trước thì không dòng nào đổi
     // và cả transaction bị huỷ bỏ, tránh bán vượt tồn kho. Mỗi lần trừ ghi một dòng nhật ký kho.
+    // 01/12/2026: tồn không bao giờ âm — kho của đơn (Kho Bồ Sơn) còn bao nhiêu trừ bấy nhiêu, phần thiếu trừ ngay ở
+    // nơi kia (Cửa hàng Nguyễn Cao); tổng hai nơi không đủ thì không nhận. Trả về { otherQty, otherWarehouse } hoặc false.
     const whOf = (product) => warehouse || onlineWarehouseOf(product);
-    const takeStock = (product, quantity, orderId) => moveStock({
-      totalGuard: true,
-      productId: product.id, warehouse: whOf(product), delta: -quantity, kind: wholesaleCustomerId ? 'order_wholesale' : 'order',
-      ref: { type: 'order', id: orderId, code: orderCode(orderId) }, actor: stockActor,
-    });
+    const takeStock = (product, quantity, orderId) => {
+      const wh = whOf(product);
+      const other = wh === MAIN ? STORE : MAIN;
+      const row = getStock.get(product.id);
+      const at = (code) => Math.max(0, Number(code === MAIN ? row?.stock_bs : row?.stock) || 0);
+      const fromHere = roundQty(Math.min(quantity, at(wh)));
+      const rest = roundQty(quantity - fromHere);
+      if (rest > at(other)) return false;
+      const base = { productId: product.id, kind: wholesaleCustomerId ? 'order_wholesale' : 'order', ref: { type: 'order', id: orderId, code: orderCode(orderId) }, actor: stockActor };
+      if (fromHere > 0 && !moveStock({ ...base, warehouse: wh, delta: -fromHere })) return false;
+      if (rest > 0 && !moveStock({ ...base, warehouse: other, delta: -rest, note: `${warehouseName(wh)} thiếu — lấy phần còn lại ở ${warehouseName(other)}` })) return false;
+      return { otherQty: rest, otherWarehouse: rest > 0 ? other : null };
+    };
 
     const lines = [];
     let subtotal = 0;
@@ -214,7 +225,7 @@ export function placeOrder({
         throw new HttpError(409, `“${product.name}” vừa được mua hết. Vui lòng thử lại.`);
       }
       insItem.run(orderId, product.id, product.name, product.unit, product.price, quantity,
-        product.cost_price ?? 0, product.points_per_unit ?? null, 0, whOf(product));
+        product.cost_price ?? 0, product.points_per_unit ?? null, 0, whOf(product), changed.otherQty, changed.otherWarehouse);
     }
     for (const { product, quantity } of rewardLines) {
       const changed = takeStock(product, quantity, orderId);
@@ -223,7 +234,7 @@ export function placeOrder({
       }
       // Quà ghi giá 0 nhưng giữ giá vốn để báo cáo lãi không bị thổi phồng.
       insItem.run(orderId, product.id, product.name, product.unit, 0, quantity,
-        product.cost_price ?? 0, 0, 1, whOf(product));
+        product.cost_price ?? 0, 0, 1, whOf(product), changed.otherQty, changed.otherWarehouse);
     }
 
     // Quà khuyến mãi theo đợt (ví dụ 20/10: mỗi 15kg gạo tặng 1kg nếp, tối đa 3kg). Máy chủ tự
@@ -233,13 +244,14 @@ export function placeOrder({
     if (gift) {
       const insGift = db.prepare(
         `INSERT INTO order_items (order_id, product_id, product_name, unit, price, quantity, cost_price,
-                                  points_per_unit, is_reward, promo, warehouse)
-         VALUES (?, ?, ?, ?, 0, ?, ?, 0, 0, ?, ?)`
+                                  points_per_unit, is_reward, promo, warehouse, other_qty, other_warehouse)
+         VALUES (?, ?, ?, ?, 0, ?, ?, 0, 0, ?, ?, ?, ?)`
       );
       const stocked = gift.product && takeStock(gift.product, gift.kg, orderId);
       insGift.run(orderId, stocked ? gift.product.id : null,
         gift.product?.name || gift.choice.name, gift.product?.unit || 'kg', gift.kg,
-        gift.product?.cost_price ?? 0, gift.promo.code, stocked ? whOf(gift.product) : null);
+        gift.product?.cost_price ?? 0, gift.promo.code, stocked ? whOf(gift.product) : null,
+        stocked ? stocked.otherQty : 0, stocked ? stocked.otherWarehouse : null);
     }
 
     // Hồ sơ khách theo số điện thoại: tên, địa chỉ, định vị mới nhất (18/11/2026).
@@ -596,15 +608,18 @@ export { guestAccountId, normalizeItems };
 export function restoreStockForOrder(orderId, actor = null) {
   const order = db.prepare('SELECT code, warehouse, points_used, points_phone FROM orders WHERE id = ?').get(orderId);
   const items = db
-    .prepare('SELECT product_id, quantity, warehouse FROM order_items WHERE order_id = ?')
+    .prepare('SELECT product_id, quantity, warehouse, other_qty, other_warehouse FROM order_items WHERE order_id = ?')
     .all(orderId);
   // Hàng trả về đúng kho đã xuất của từng dòng (đơn cũ chưa ghi kho từng dòng thì theo kho của đơn), có ghi nhật ký kho.
+  // Phần đã lấy ở nơi kia (01/12/2026, Bồ Sơn thiếu → lấy ở cửa hàng) trả về nơi kia.
   for (const item of items) {
     if (!item.product_id) continue;
-    moveStock({
-      productId: item.product_id, warehouse: item.warehouse || order?.warehouse || 'KH_NC', delta: item.quantity, kind: 'order_cancel',
-      ref: { type: 'order', id: orderId, code: order?.code }, actor,
-    });
+    const main = item.warehouse || order?.warehouse || 'KH_NC';
+    const otherQty = Number(item.other_qty) || 0;
+    const ref = { type: 'order', id: orderId, code: order?.code };
+    const back = roundQty(item.quantity - otherQty);
+    if (back > 0) moveStock({ productId: item.product_id, warehouse: main, delta: back, kind: 'order_cancel', ref, actor });
+    if (otherQty > 0) moveStock({ productId: item.product_id, warehouse: item.other_warehouse || (main === MAIN ? STORE : MAIN), delta: otherQty, kind: 'order_cancel', ref, actor });
   }
   if (order?.points_used > 0) refundPoints(order.points_phone, order.points_used);
 }

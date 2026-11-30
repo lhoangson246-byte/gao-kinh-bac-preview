@@ -851,7 +851,7 @@ export default function Admin() {
                                     // Kho xuất hết món này (25/11/2026): báo ngay ở dòng sản phẩm.
                                     const short = order.stock_warnings?.find((w) => w.product_name === item.product_name);
                                     return <li key={item.id} className={short ? 'item-short' : ''}><span>{item.product_name}{!!item.is_reward && <span className="gift-tag">Quà đổi điểm</span>}{item.promo && <span className="gift-tag promo">Quà khuyến mãi{item.product_id ? '' : ' · giao tay'}</span>}<small>{item.quantity} {item.unit}</small>
-                                      {short && <small className="item-short-note">⚠️ {WH_NAME[short.warehouse]} hết — thiếu {short.short_kg != null ? `${fmtKg(short.short_kg)} kg` : `${fmtKg(short.short)} ${short.unit}`} · cửa hàng còn {short.other_kg != null ? `${fmtKg(short.other_kg)} kg` : fmtKg(short.other_stock)}</small>}</span><strong>{formatVND(item.price * item.quantity)}</strong></li>;
+                                      {short && <small className="item-short-note">⚠️ {WH_NAME[short.warehouse]} {short.taken ? 'thiếu' : 'hết — thiếu'} {short.short_kg != null ? `${fmtKg(short.short_kg)} kg` : `${fmtKg(short.short)} ${short.unit}`}{short.taken ? ` — đã trừ ở ${WH_NAME[short.other_warehouse]}` : ''} · cửa hàng còn {short.other_kg != null ? `${fmtKg(short.other_kg)} kg` : fmtKg(short.other_stock)}</small>}</span><strong>{formatVND(item.price * item.quantity)}</strong></li>;
                                   })}
                                 </ul>
                                 {order.stock_warnings?.length > 0 && <StockWarning order={order} canAct={canManageOrders} onOpen={() => setPickupFor(order)} />}
@@ -1141,8 +1141,11 @@ function StockWarning({ order, canAct, onOpen }) {
   const waiting = order.pickups?.some((p) => p.status === 'requested');
   return (
     <div className="stock-warn" role="alert">
-      <b>⚠️ {where} đang hết {warnings.length} món của đơn này</b>
-      <small>{waiting ? 'Đã gửi lệnh lấy hàng tới cửa hàng — chờ cửa hàng nhận lệnh.' : 'Gửi lệnh lấy hàng từ Cửa hàng Nguyễn Cao: cửa hàng nhận lệnh thì bị trừ đúng số đó, shipper qua cửa hàng lấy hàng đi giao.'}</small>
+      <b>⚠️ {where} thiếu {warnings.length} món của đơn này{warnings.every((w) => w.taken) ? ' — phần thiếu đã trừ ở Cửa hàng Nguyễn Cao' : ''}</b>
+      <small>{waiting ? 'Đã gửi lệnh lấy hàng tới cửa hàng — chờ cửa hàng nhận lệnh.'
+        : warnings.every((w) => w.taken)
+          ? 'Tồn không âm: phần thiếu đã trừ sẵn ở cửa hàng khi nhận đơn. Gửi lệnh để cửa hàng chuẩn bị hàng, shipper qua cửa hàng lấy đi giao.'
+          : 'Gửi lệnh lấy hàng từ Cửa hàng Nguyễn Cao: cửa hàng nhận lệnh thì bị trừ đúng số đó, shipper qua cửa hàng lấy hàng đi giao.'}</small>
       {canAct && !waiting && <button type="button" className="btn btn-primary" onClick={onOpen}>📦 Lấy từ Cửa hàng Nguyễn Cao</button>}
     </div>
   );

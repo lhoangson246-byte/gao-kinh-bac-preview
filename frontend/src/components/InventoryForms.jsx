@@ -18,11 +18,21 @@ export const productLabel = (p, all = []) => {
  * đổi số kg ra số bao / túi theo khối lượng một đơn vị (582 kg gạo bao 10kg = 58,2 bao). Hàng không có
  * khối lượng (miến, trứng…) vẫn tính theo đơn vị của nó.
  */
-const qtyInput = (value) => {
-  const [whole, ...rest] = String(value).replace(/[^\d.,]/g, '').replace('.', ',').split(',');
-  return rest.length ? `${whole.slice(0, 7)},${rest.join('').slice(0, 3)}` : whole.slice(0, 7);
+/*
+ * Ô số lượng (01/12/2026): gõ kiểu Việt Nam — dấu chấm phân nghìn, dấu phẩy là phần lẻ. "1.250" = một nghìn hai trăm
+ * năm mươi (trước đây máy hiểu thành 1,25 nên kiểm kê lưu sai), "12,5" = mười hai phẩy năm. Chỉ có dấu chấm mà không
+ * đúng kiểu phân nghìn ("1.5") thì coi là phần lẻ. Không nhận số âm. Dưới ô luôn hiện số máy hiểu để kiểm tra lại.
+ */
+const qtyInput = (value) => String(value).replace(/[^\d.,]/g, '').slice(0, 14);
+export const parseQty = (value) => {
+  let s = String(value ?? '').replace(/\s/g, '');
+  if (!s) return 0;
+  if (s.includes(',')) s = s.replace(/\./g, '').replace(',', '.');
+  else if (/^\d{1,3}(\.\d{3})+$/.test(s)) s = s.replace(/\./g, '');
+  const n = Number(s);
+  return Number.isFinite(n) && n > 0 ? n : 0;
 };
-const num = (value) => Number(String(value ?? '').replace(',', '.')) || 0;
+const num = parseQty;
 const round3 = (n) => Math.round(n * 1000) / 1000;
 const canKg = (p) => p?.weight_kg > 0;
 const unitWord = (p) => String(p?.unit || '').split(' ')[0] || 'đơn vị';
@@ -49,11 +59,12 @@ function UnitToggle({ mode, onChange }) {
 
 /** Dòng đổi đơn vị ngay dưới ô số lượng: "= 58,2 bao" hoặc "= 582 kg". */
 function QtyHint({ product, value, mode }) {
-  if (!product || !num(value)) return null;
-  if (mode === 'kg') {
-    return <small className="inv-conv">{canKg(product) ? `= ${formatQty(toUnits(product, value, mode))} ${unitWord(product)}` : `tính theo ${product.unit}`}</small>;
+  if (!product || value === '' || value == null) return null;
+  const n = num(value);
+  if (mode === 'kg' && canKg(product)) {
+    return <small className="inv-conv">= {formatQty(n)} kg · {formatQty(toUnits(product, value, mode))} {unitWord(product)}</small>;
   }
-  return canKg(product) ? <small className="inv-conv">= {kgText(product, num(value))}</small> : null;
+  return <small className="inv-conv">= {formatQty(n)} {unitWord(product)}{canKg(product) ? ` · ${kgText(product, n)}` : ''}</small>;
 }
 const fold = (value) => String(value || '').normalize('NFD').replace(/\p{M}/gu, '').replace(/[đĐ]/g, 'd').toLowerCase();
 const kgOf = (product, quantity) => (product?.weight_kg > 0 ? product.weight_kg * quantity : 0);
@@ -107,7 +118,7 @@ function NewProductForm({ onCreated, onCancel }) {
     try {
       const result = await api.inventoryNewProduct({
         name: form.name.trim(), unit: form.unit.trim(), category: form.category,
-        weight_kg: form.weight_kg === '' ? null : Number(String(form.weight_kg).replace(',', '.')),
+        weight_kg: form.weight_kg === '' ? null : parseQty(form.weight_kg),
       });
       onCreated(result);
     } catch (err) {
@@ -356,10 +367,12 @@ export function CountForm({ products, initialWarehouse = STORE, onSaved, onClose
   const [busy, setBusy] = useState(false);
   const q = fold(query.trim());
   const shown = products.filter((p) => !q || fold(`${p.sku || ''} ${p.name}`).includes(q));
-  const [mode, setMode] = useState('pack');
+  // Mặc định nhập theo KG cho khớp bảng tồn kho (bảng ghi kg); hàng không có khối lượng thì theo đơn vị của nó.
+  const [mode, setMode] = useState('kg');
   const countedUnits = (p) => toUnits(p, counted[p.id], mode);
+  const inMode = (p, units) => (mode === 'kg' && canKg(p) ? `${formatQty(round3(units * p.weight_kg))} kg` : `${formatQty(units)} ${unitWord(p)}`);
   const changes = products
-    .filter((p) => counted[p.id] !== undefined && counted[p.id] !== '' && countedUnits(p) !== stockOf(p, warehouse))
+    .filter((p) => /\d/.test(counted[p.id] ?? '') && countedUnits(p) !== stockOf(p, warehouse))
     .map((p) => ({ product_id: p.id, counted: countedUnits(p) }));
 
   const save = async (event) => {
@@ -399,7 +412,7 @@ export function CountForm({ products, initialWarehouse = STORE, onSaved, onClose
       <UnitToggle mode={mode} onChange={(value) => { setMode(value); setCounted({}); }} />
       <div className="table-scroll inv-count">
         <table className="data-table">
-          <thead><tr><th>Loại hàng</th><th>Trên máy</th><th>Đếm được</th><th>Chênh lệch</th></tr></thead>
+          <thead><tr><th>Loại hàng</th><th>Trên máy</th><th>Đếm được{mode === 'kg' ? ' (kg)' : ' (bao / túi)'}</th><th>Chênh lệch</th></tr></thead>
           <tbody>
             {shown.map((p) => {
               const current = stockOf(p, warehouse);
@@ -408,11 +421,11 @@ export function CountForm({ products, initialWarehouse = STORE, onSaved, onClose
               return (
                 <tr key={p.id} className={diff ? 'row-changed' : ''}>
                   <td>{p.sku && <small className="inv-sku">{p.sku}</small>} {p.name} <small className="muted">{p.unit}</small></td>
-                  <td className={current < 0 ? 'inv-neg' : ''}>{formatQty(current)}{mode === 'kg' && canKg(p) && <small className="muted"> ({kgText(p, current)})</small>}</td>
-                  <td><input className="input inv-count-input" inputMode="decimal" value={value} placeholder={mode === 'kg' && canKg(p) ? 'kg' : formatQty(Math.max(current, 0))}
+                  <td className={current < 0 ? 'inv-neg' : ''}>{inMode(p, current)}{canKg(p) && <small className="muted"> ({mode === 'kg' ? `${formatQty(current)} ${unitWord(p)}` : kgText(p, current)})</small>}</td>
+                  <td><input className="input inv-count-input" inputMode="decimal" value={value} placeholder={mode === 'kg' && canKg(p) ? 'Số kg' : unitWord(p)}
                              onChange={(e) => setCounted({ ...counted, [p.id]: qtyInput(e.target.value) })} aria-label={`Số đếm được: ${p.name}`} />
-                    {mode === 'kg' && value !== '' && <QtyHint product={p} value={value} mode={mode} />}</td>
-                  <td className={diff > 0 ? 'price-down' : diff < 0 ? 'price-up' : 'muted'}>{diff ? `${diff > 0 ? '+' : '−'}${formatQty(Math.abs(diff))}` : '—'}</td>
+                    <QtyHint product={p} value={value} mode={mode} /></td>
+                  <td className={diff > 0 ? 'price-down' : diff < 0 ? 'price-up' : 'muted'}>{diff ? `${diff > 0 ? '+' : '−'}${inMode(p, Math.abs(diff))}` : '—'}</td>
                 </tr>
               );
             })}
@@ -420,7 +433,7 @@ export function CountForm({ products, initialWarehouse = STORE, onSaved, onClose
           </tbody>
         </table>
       </div>
-      <p className="field-help">Chỉ những dòng có gõ số và khác số trên máy mới được lưu. Mỗi dòng thay đổi ghi vào nhật ký kho kèm tên người kiểm.</p>
+      <p className="field-help">Gõ số đếm được ({mode === 'kg' ? 'kg' : 'bao / túi'}): dấu chấm phân nghìn (1.250 = một nghìn hai trăm năm mươi), dấu phẩy là phần lẻ (12,5). Số không được âm. Chỉ những dòng có gõ số và khác số trên máy mới được lưu; lưu xong tồn ở bảng kho và số khách thấy trên web đổi ngay. Mỗi dòng ghi vào nhật ký kho kèm tên người kiểm.</p>
       {error && <p className="alert error" role="alert">{error}</p>}
       <div className="form-actions">
         <button className="btn btn-primary" disabled={busy}>{busy ? 'Đang lưu…' : `Lưu kiểm kê${changes.length ? ` (${changes.length} dòng thay đổi)` : ''}`}</button>

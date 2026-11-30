@@ -92,21 +92,16 @@ export const MOVEMENT_GROUPS = {
 /**
  * Đổi tồn của một sản phẩm ở một kho và ghi nhật ký. PHẢI gọi bên trong `db.transaction()`.
  *
- * `strict` (mặc định): khi xuất (`delta < 0`) mà kho không đủ hàng thì không đổi gì và trả về false,
- * để nơi gọi huỷ cả giao dịch — không bao giờ bán vượt tồn. `strict: false` dùng cho bán tại quầy và
- * kiểm kê, nơi số trên máy phải theo hàng thật (tồn được phép âm, bảng tồn kho sẽ báo đỏ).
+ * 01/12/2026: tồn KHÔNG BAO GIỜ ÂM (chỉ 0 hoặc số dương, được lẻ). Khi xuất (`delta < 0`) mà kho không đủ hàng thì
+ * không đổi gì và trả về false, để nơi gọi báo lỗi / huỷ cả giao dịch. (`strict`, `totalGuard` cũ không còn tác dụng.)
  */
-export function moveStock({ productId, warehouse, delta, kind, ref = null, note = null, actor = null, strict = true, totalGuard = false }) {
+export function moveStock({ productId, warehouse, delta, kind, ref = null, note = null, actor = null }) {
   const column = stockColumn(warehouse);
   if (!Number.isFinite(delta)) throw new Error('Số lượng thay đổi tồn không hợp lệ.');
   delta = roundQty(delta);
   if (!Object.hasOwn(MOVEMENT_KINDS, kind)) throw new Error(`Loại biến động kho không hợp lệ: ${kind}`);
   let changed = 1;
-  if (delta < 0 && totalGuard) {
-    // Đơn hàng (24/11/2026): trừ ở kho của đơn, chỉ cần TỔNG hai nơi còn đủ (kho đó được phép âm).
-    changed = db.prepare(`UPDATE products SET ${column} = ROUND(${column} - ?, ${QTY_DECIMALS}) WHERE id = ? AND stock + stock_bs >= ?`)
-      .run(-delta, productId, -delta).changes;
-  } else if (delta < 0 && strict) {
+  if (delta < 0) {
     changed = db.prepare(`UPDATE products SET ${column} = ROUND(${column} - ?, ${QTY_DECIMALS}) WHERE id = ? AND ${column} >= ?`)
       .run(-delta, productId, -delta).changes;
   } else if (delta !== 0) {

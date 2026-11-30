@@ -99,7 +99,9 @@ await withDay('2026-10-20', async (app) => {
   const expected = Math.floor((sack10.price + bag5.price - fifteen.data.order.discount) / 1000);
   assert.equal(done.points_earned, expected, 'quà không cộng điểm');
 
-  // Tại quầy: 30kg tặng 2kg, chọn gạo lứt, ghi trên hoá đơn.
+  // Tại quầy: 30kg tặng 2kg, chọn gạo lứt, ghi trên hoá đơn. (01/12/2026: quầy không bán quá tồn cửa hàng — nhập tồn trước.)
+  await app.call('/admin/inventory/count', { method: 'POST', token: admin, body: { warehouse: 'KH_NC', kind: 'count',
+    items: [{ product_id: sack10.id, counted: 100 }, { product_id: lut.id, counted: 100 }] } });
   const invoice = await app.call('/retail/invoices', {
     method: 'POST', token: admin, body: { items: [{ product_id: sack10.id, quantity: 3 }], promo_gift: 'lut' },
   });

@@ -438,17 +438,21 @@ router.post('/invoices', (req, res, next) => {
         `).run(invoiceId, gift.product?.id ?? null, gift.product?.name || gift.choice.name,
           gift.product?.unit || 'kg', gift.kg, gift.product?.cost_price ?? 0, gift.promo.code);
       }
-      // Trừ tồn Cửa hàng Nguyễn Cao và ghi nhật ký kho, trong cùng transaction với hoá đơn. Quầy vẫn bán
-      // được khi số trên máy đã hết (hàng thật đang nằm ở quầy): tồn được phép âm, bảng tồn kho báo đỏ
-      // để cửa hàng kiểm kê lại.
+      // Trừ tồn Cửa hàng Nguyễn Cao và ghi nhật ký kho, trong cùng transaction với hoá đơn. 01/12/2026: tồn không được
+      // âm — số trên máy không đủ thì không bán, báo điều chuyển từ Kho Bồ Sơn hoặc kiểm kê lại cho đúng hàng thật.
       const sold = new Map();
       for (const { product, quantity } of [...lines, ...rewardLines]) sold.set(product.id, (sold.get(product.id) || 0) + quantity);
       if (gift?.product && Number.isInteger(gift.kg)) sold.set(gift.product.id, (sold.get(gift.product.id) || 0) + gift.kg);
       for (const [productId, quantity] of sold) {
-        moveStock({
-          productId, warehouse: STORE, delta: -quantity, kind: 'counter', strict: false,
+        const ok = moveStock({
+          productId, warehouse: STORE, delta: -quantity, kind: 'counter',
           ref: { type: 'retail_invoice', id: invoiceId, code: invoiceCode(invoiceId) }, actor: req.user,
         });
+        if (!ok) {
+          const p = db.prepare('SELECT name, unit, stock FROM products WHERE id = ?').get(productId);
+          const left = Math.max(0, Number(p?.stock) || 0);
+          throw new HttpError(400, `“${p?.name || 'Hàng'}” ở Cửa hàng Nguyễn Cao chỉ còn ${left.toLocaleString('vi-VN', { maximumFractionDigits: 3 })} ${p?.unit || ''} trên máy. Điều chuyển từ Kho Bồ Sơn hoặc kiểm kê lại rồi bán.`, { items: 'Cửa hàng không đủ hàng trên máy.' });
+        }
       }
       return invoiceId;
     });

@@ -1499,6 +1499,13 @@ if (!db.prepare('SELECT 1 FROM app_migrations WHERE name = ?').get(deleteTestOrd
     CREATE INDEX IF NOT EXISTS idx_price_changes_time ON price_changes(created_at);
     CREATE INDEX IF NOT EXISTS idx_price_changes_product ON price_changes(product_id);
   `);
+  // 01/12/2026: tồn kho không bao giờ âm. Đơn trừ ở Kho Bồ Sơn mà kho thiếu thì phần thiếu trừ ngay ở Cửa hàng
+  // Nguyễn Cao; dòng đơn ghi lại số lấy ở nơi kia để huỷ đơn trả đúng chỗ và thẻ đơn nhắc shipper qua cửa hàng lấy.
+  {
+    const icols = db.prepare('PRAGMA table_info(order_items)').all().map((c) => c.name);
+    if (!icols.includes('other_qty')) db.exec('ALTER TABLE order_items ADD COLUMN other_qty REAL NOT NULL DEFAULT 0');
+    if (!icols.includes('other_warehouse')) db.exec('ALTER TABLE order_items ADD COLUMN other_warehouse TEXT');
+  }
   if (!db.prepare('PRAGMA table_info(wholesale_customers)').all().some((c) => c.name === 'price_tier_id')) {
     // NULL = tự xếp bậc theo số kg đã mua; có giá trị = cửa hàng cố định bậc cho khách này.
     db.exec('ALTER TABLE wholesale_customers ADD COLUMN price_tier_id INTEGER REFERENCES price_tiers(id) ON DELETE SET NULL');

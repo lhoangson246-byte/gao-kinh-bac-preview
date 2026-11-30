@@ -342,8 +342,9 @@ export default function Inventory() {
                 </table>
               </div>
               <p className="field-help">
-                Khách thấy trên web <b>tổng tồn</b> cửa hàng + kho. Đơn khách đặt online trừ ở <b>Kho Bồ Sơn</b>; kho hết thì đơn vẫn nhận, thẻ đơn báo kế toán và có nút
-                gửi <b>lệnh lấy hàng từ Cửa hàng Nguyễn Cao</b> (cửa hàng nhận lệnh thì bị trừ, shipper qua cửa hàng lấy). Bán tại quầy trừ ở Cửa hàng Nguyễn Cao.
+                Khách thấy trên web <b>tổng tồn</b> cửa hàng + kho. Tồn <b>không bao giờ âm</b> (chỉ 0 hoặc số dương, được lẻ). Đơn khách đặt online trừ ở <b>Kho Bồ Sơn</b>;
+                Bồ Sơn thiếu thì phần thiếu trừ ngay ở <b>Cửa hàng Nguyễn Cao</b>, thẻ đơn nhắc kế toán gửi lệnh để shipper qua cửa hàng lấy. Bán tại quầy trừ ở Cửa hàng
+                Nguyễn Cao và không bán quá số trên máy (thiếu thì điều chuyển từ Bồ Sơn hoặc kiểm kê). Số âm còn lại từ trước: kiểm kê lại để về đúng hàng thật.
                 "Sắp hết" khi tổng còn từ {data.low_stock_at} trở xuống.
               </p>
             </section>

@@ -231,8 +231,10 @@ router.get('/pickups', allow('retail.sell', 'orders.view', ...INVENTORY_PERMISSI
 });
 
 /**
- * POST /api/admin/inventory/pickups/:id/accept — nhân viên bán tại quầy nhận lệnh: Cửa hàng Nguyễn Cao bị trừ đúng số
- * hàng (shipper sẽ qua lấy), Kho Bồ Sơn được bù lại phần đã âm vì đơn. Mỗi lệnh chỉ nhận một lần.
+ * POST /api/admin/inventory/pickups/:id/accept — nhân viên bán tại quầy nhận lệnh, chuẩn bị hàng cho shipper qua lấy.
+ * Mỗi lệnh chỉ nhận một lần. Từ 01/12/2026 phần Bồ Sơn thiếu đã trừ ở cửa hàng ngay lúc tạo đơn (order_items.other_qty),
+ * nên nhận lệnh không trừ thêm. Đơn cũ (Bồ Sơn đã âm) thì như trước: cửa hàng trừ, Bồ Sơn được bù — cửa hàng không đủ
+ * trên máy thì báo lỗi (tồn không được âm).
  */
 router.post('/pickups/:id/accept', allow('retail.sell', 'inventory.transfer'), (req, res, next) => {
   try {
@@ -246,17 +248,24 @@ router.post('/pickups/:id/accept', allow('retail.sell', 'inventory.transfer'), (
         WHERE id = ? AND status = 'requested'`).run(actor.id, actor.full_name, note, pickupId).changes;
       if (!claimed) throw new HttpError(409, 'Lệnh này đã được xử lý rồi.');
       const ref = { type: 'store_pickup', id: pickupId, code: pickup.code };
+      const takenFor = db.prepare(`SELECT COALESCE(SUM(other_qty), 0) AS q FROM order_items WHERE order_id = ? AND product_id = ? AND other_warehouse = '${STORE}'`);
+      const acceptedFor = db.prepare(`SELECT COALESCE(SUM(i.quantity), 0) AS q FROM store_pickups s JOIN store_pickup_items i ON i.pickup_id = s.id
+        WHERE s.order_id = ? AND i.product_id = ? AND s.status = 'accepted' AND s.id <> ?`);
       for (const item of db.prepare('SELECT * FROM store_pickup_items WHERE pickup_id = ?').all(pickupId)) {
         if (!item.product_id) continue;
-        moveStock({ productId: item.product_id, warehouse: STORE, delta: -item.quantity, kind: 'pickup_out', ref, strict: false, actor,
+        const covered = Math.max(0, Math.min(item.quantity, takenFor.get(pickup.order_id, item.product_id).q - acceptedFor.get(pickup.order_id, item.product_id, pickupId).q));
+        const legacy = roundQty(item.quantity - covered);
+        if (legacy <= 0) continue;
+        const ok = moveStock({ productId: item.product_id, warehouse: STORE, delta: -legacy, kind: 'pickup_out', ref, actor,
           note: `Shipper lấy tại cửa hàng cho đơn ${pickup.order_code}` });
-        moveStock({ productId: item.product_id, warehouse: MAIN, delta: item.quantity, kind: 'pickup_cover', ref, actor,
+        if (!ok) throw new HttpError(400, `Cửa hàng Nguyễn Cao không đủ “${item.product_name}” trên máy. Kiểm kê hoặc điều chuyển trước khi nhận lệnh.`);
+        moveStock({ productId: item.product_id, warehouse: MAIN, delta: legacy, kind: 'pickup_cover', ref, actor,
           note: `Hàng của đơn ${pickup.order_code} lấy ở Cửa hàng Nguyễn Cao` });
       }
     })();
     const [pickup] = pickupsList('WHERE s.id = ?', [pickupId], 1);
     writeAdminAudit(req, { action: 'accept', entityType: 'store_pickup', entityId: pickup.code, after: { order: pickup.order_code } });
-    res.json({ pickup, message: `Đã nhận lệnh ${pickup.code}: cửa hàng xuất hàng cho đơn ${pickup.order_code}, chờ shipper qua lấy.` });
+    res.json({ pickup, message: `Đã nhận lệnh ${pickup.code}: cửa hàng chuẩn bị hàng cho đơn ${pickup.order_code}, chờ shipper qua lấy.` });
   } catch (err) { next(err); }
 });
 

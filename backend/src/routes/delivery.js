@@ -69,6 +69,13 @@ router.get('/orders', async (req, res, next) => {
     WHERE s.order_id IN (${orders.map(() => '?').join(',')}) AND s.status IN ('requested', 'accepted') ORDER BY s.id, i.id
   `).all(...orders.map((o) => o.id)) : [];
   for (const order of orders) order.store_pickups = pickupRows.filter((p) => p.order_id === order.id);
+  // 01/12/2026: phần Kho Bồ Sơn thiếu đã trừ ở Cửa hàng Nguyễn Cao ngay khi tạo đơn — shipper qua cửa hàng lấy phần đó.
+  const takeRows = orders.length ? db.prepare(`
+    SELECT i.order_id, i.product_name, i.unit, i.other_qty AS quantity, COALESCE(p.weight_kg, 0) AS weight_kg
+    FROM order_items i LEFT JOIN products p ON p.id = i.product_id
+    WHERE i.order_id IN (${orders.map(() => '?').join(',')}) AND i.other_qty > 0 AND i.other_warehouse = 'KH_NC' ORDER BY i.id
+  `).all(...orders.map((o) => o.id)) : [];
+  for (const order of orders) order.store_take = takeRows.filter((r) => r.order_id === order.id);
   const active = orders.filter((o) => ['confirmed', 'shipping'].includes(o.status) && o.fulfillment !== 'pickup');
   await ensureOrderPoints(active, { max: 6, budgetMs: 4000 });
   // Vừa giao xong một đơn (trong 2 tiếng) thì tính tiếp từ chỗ đó; không thì từ kho.

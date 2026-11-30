@@ -51,24 +51,28 @@ try {
     receiver_name: 'Khách Web', phone: phone('07', 1), address: 'Số 1, đường Ngô Gia Tự, phường Tiền An', delivery_area: 'bac-ninh',
     payment_method: 'cod', items: [{ product_id: gao.id, quantity: 1 }] } });
   const afterWeb = await row(gao.id);
-  check('Kho Bồ Sơn hết vẫn nhận đơn web: trừ ở Bồ Sơn (âm 1), cửa hàng giữ nguyên', webOut.status === 201 && afterWeb.stock_bs === -1 && afterWeb.stock_nc === 100
-    && afterWeb.status.code === 'negative', short({ s: webOut.status, r: afterWeb }));
+  // 01/12/2026: tồn không bao giờ âm — Bồ Sơn hết thì phần thiếu trừ ngay ở Cửa hàng Nguyễn Cao.
+  check('Kho Bồ Sơn hết vẫn nhận đơn web: Bồ Sơn giữ 0 (không âm), cửa hàng trừ 1', webOut.status === 201 && afterWeb.stock_bs === 0 && afterWeb.stock_nc === 99
+    && afterWeb.status.code === 'ok', short({ s: webOut.status, r: afterWeb }));
+  const webLine = (await call('/admin/orders?status=pending&limit=50', { token: owner })).data.orders.find((o) => o.id === webOut.data.order?.id)?.items?.[0];
+  check('Dòng đơn ghi 1 bao lấy ở Cửa hàng Nguyễn Cao', webLine?.other_qty === 1 && webLine.other_warehouse === 'KH_NC', short(webLine));
   const warnOrder = (await call('/admin/orders?status=pending&limit=50', { token: owner })).data.orders.find((o) => o.id === webOut.data.order?.id);
-  check('Thẻ đơn báo kế toán: Kho Bồ Sơn thiếu 1 bao (25 kg), cửa hàng còn 100 bao (2.500 kg)', warnOrder?.stock_warnings?.length === 1
-    && warnOrder.stock_warnings[0].warehouse === 'KH_BS' && warnOrder.stock_warnings[0].short === 1 && warnOrder.stock_warnings[0].short_kg === 25
-    && warnOrder.stock_warnings[0].other_warehouse === 'KH_NC' && warnOrder.stock_warnings[0].other_kg === 2500, short(warnOrder?.stock_warnings));
+  check('Thẻ đơn báo kế toán: Kho Bồ Sơn thiếu 1 bao (25 kg), đã trừ ở cửa hàng (còn 99 bao = 2.475 kg)', warnOrder?.stock_warnings?.length === 1
+    && warnOrder.stock_warnings[0].warehouse === 'KH_BS' && warnOrder.stock_warnings[0].short === 1 && warnOrder.stock_warnings[0].short_kg === 25 && warnOrder.stock_warnings[0].taken === true
+    && warnOrder.stock_warnings[0].other_warehouse === 'KH_NC' && warnOrder.stock_warnings[0].other_kg === 2475, short(warnOrder?.stock_warnings));
   const overTotal = await call('/admin/orders', { method: 'POST', token: owner, body: {
     receiver_name: 'Khách Web', phone: phone('07', 2), home_delivery: true, address: 'Số 1, đường Ngô Gia Tự, phường Tiền An',
     payment_method: 'cod', warehouse: 'KH_BS', items: [{ product_id: gao.id, quantity: 100 }] } });
   check('Vượt TỔNG hai nơi thì không nhận (400)', overTotal.status === 400 && /chỉ còn 99/.test(overTotal.data.message || ''), short(overTotal.data));
   await call(`/admin/orders/${webOut.data.order.id}/status`, { method: 'PATCH', token: owner, body: { status: 'cancelled' } });
-  check('Huỷ đơn: trả hàng về đúng Bồ Sơn (về 0)', (await row(gao.id)).stock_bs === 0);
+  check('Huỷ đơn: phần lấy ở cửa hàng trả về cửa hàng (100), Bồ Sơn vẫn 0', (await row(gao.id)).stock_bs === 0 && (await row(gao.id)).stock_nc === 100);
 
   /* ---------- Bắt đầu: tồn Nguyễn Cao ---------- */
   r = await row(gao.id);
   check('Tồn đang có thuộc Cửa hàng Nguyễn Cao, Kho Bồ Sơn bắt đầu từ 0', r.stock_nc === 100 && r.stock_bs === 0 && r.total === 100, short(r));
   led = await ledgerSum(gao.id, 'KH_NC');
-  check('Tồn đầu kỳ Nguyễn Cao ghi dòng "Tồn đầu kỳ" vào nhật ký kho', led.sum === 100 && led.last?.kind === 'opening' && !!led.last?.actor_name, short(led.last));
+  const openingNc = led.list.find((m) => m.kind === 'opening');
+  check('Tồn đầu kỳ Nguyễn Cao ghi dòng "Tồn đầu kỳ" vào nhật ký kho', led.sum === 100 && openingNc?.quantity === 100 && !!openingNc?.actor_name, short(openingNc));
   const first = (await inv()).data;
   check('Có đúng hai kho KH_NC và KH_BS', first.warehouses.map((w) => w.code).join() === 'KH_NC,KH_BS');
 
@@ -153,10 +157,11 @@ try {
   r = await row(gao.id);
   check('Đơn khách buôn xuất từ Kho Bồ Sơn: trừ Bồ Sơn, Nguyễn Cao giữ nguyên', sỉ.status === 201 && sỉ.data.order.warehouse === 'KH_BS' && r.stock_bs === 360 && r.stock_nc === 210, short(r));
   check('Nhật ký kho ghi "Đơn khách buôn" ở Kho Bồ Sơn', (await ledgerSum(gao.id, 'KH_BS')).last.kind === 'order_wholesale');
-  // 24/11/2026: kho xuất thiếu nhưng TỔNG hai nơi còn đủ thì vẫn nhận đơn (kho âm, thẻ đơn báo điều chuyển).
+  // Kho xuất thiếu nhưng TỔNG hai nơi còn đủ thì vẫn nhận đơn: Bồ Sơn về 0, phần thiếu trừ ở cửa hàng (01/12/2026: không âm).
   const over = await wsOrder({ warehouse: 'KH_BS', items: [{ product_id: gao.id, quantity: 361 }] });
-  check('Kho Bồ Sơn thiếu nhưng tổng còn đủ: vẫn nhận đơn, Bồ Sơn âm 1', over.status === 201 && (await row(gao.id)).stock_bs === -1, short(over.data).slice(0, 200));
+  check('Kho Bồ Sơn thiếu 1 nhưng tổng còn đủ: vẫn nhận đơn, Bồ Sơn 0, cửa hàng 209', over.status === 201 && (await row(gao.id)).stock_bs === 0 && (await row(gao.id)).stock_nc === 209, short(over.data).slice(0, 200));
   await call(`/admin/orders/${over.data.order?.id}/status`, { method: 'PATCH', token: owner, body: { status: 'cancelled' } });
+  check('Huỷ: Bồ Sơn về 360, cửa hàng về 210', (await row(gao.id)).stock_bs === 360 && (await row(gao.id)).stock_nc === 210);
   const overAll = await wsOrder({ warehouse: 'KH_BS', items: [{ product_id: gao.id, quantity: 571 }] });
   check('Vượt tổng hai nơi (570): từ chối, không trừ gì', overAll.status === 400 && (await row(gao.id)).stock_bs === 360, short(overAll.data));
   const wsDefault = await wsOrder({ items: [{ product_id: gao.id, quantity: 1 }] });
@@ -186,8 +191,8 @@ try {
     && led.last.kind === 'counter' && led.last.quantity === -9 && led.last.ref_code === sale.data.invoice.code, short(led.last));
   const overSale = await call('/retail/invoices', { method: 'POST', token: owner, body: { items: [{ product_id: tui.id, quantity: 40 }] } });
   r = await row(tui.id);
-  check('Quầy vẫn bán được khi số trên máy không đủ: tồn âm, bảng tồn kho báo đỏ', overSale.status === 201 && r.stock_nc === -5 && r.status.code === 'negative', short(r));
-  check('Web thấy tổng hai nơi (Bồ Sơn 20 + cửa hàng −5 = 15)', (await call(`/products/${tui.id}`)).data.product.stock === Math.max(Math.floor(r.stock_nc + r.stock_bs), 0) && r.stock_bs === 20);
+  check('Quầy KHÔNG bán quá số trên máy (400, tồn không âm)', overSale.status === 400 && /chỉ còn 35/.test(overSale.data.message || '') && r.stock_nc === 35, short({ m: overSale.data.message, r }));
+  check('Web thấy tổng hai nơi (Bồ Sơn 20 + cửa hàng 35 = 55)', (await call(`/products/${tui.id}`)).data.product.stock === 55 && r.stock_bs === 20);
   const zeroBs = await inv('/count', { method: 'POST', body: { warehouse: 'KH_BS', kind: 'count', items: [{ product_id: webp.id, counted: 0 }] } });
   check('Bồ Sơn về 0: khách trên web thấy hết hàng (0)', zeroBs.status === 200 && (await call(`/products/${webp.id}`)).data.product.stock === 0);
 
@@ -239,9 +244,10 @@ try {
   r = await row(bulk.id);
   check('Bán 12 bao từ 12,5: còn 0,5 bao (5 kg)', sellBulk.status === 201 && r.stock_nc === 0.5, short(r));
   const over13 = await call('/admin/orders', { method: 'POST', token: owner, body: { receiver_name: 'Chị Hoa', phone: phone('09', 8), home_delivery: true, address: 'Số 12 đường Nguyễn Trãi, phường Võ Cường', payment_method: 'cod', warehouse: 'KH_NC', items: [{ product_id: bulk.id, quantity: 1 }] } });
-  check('Cửa hàng còn 0,5 bao, kho còn 45,7: vẫn bán 1 bao từ cửa hàng (âm 0,5), huỷ thì trả lại', over13.status === 201 && (await row(bulk.id)).stock_nc === -0.5, short(over13.data).slice(0, 200));
+  check('Cửa hàng còn 0,5 bao, kho còn 45,7: bán 1 bao — cửa hàng về 0, 0,5 bao lấy ở Bồ Sơn (45,2), không âm', over13.status === 201 && (await row(bulk.id)).stock_nc === 0
+    && (await row(bulk.id)).stock_bs === 45.2, short(over13.data).slice(0, 200));
   await call(`/admin/orders/${over13.data.order?.id}/status`, { method: 'PATCH', token: owner, body: { status: 'cancelled' } });
-  check('Huỷ: cửa hàng về 0,5 bao', (await row(bulk.id)).stock_nc === 0.5);
+  check('Huỷ: cửa hàng về 0,5 bao, Bồ Sơn về 45,7', (await row(bulk.id)).stock_nc === 0.5 && (await row(bulk.id)).stock_bs === 45.7);
   const countDec = await inv('/count', { method: 'POST', body: { warehouse: 'KH_BS', kind: 'count', items: [{ product_id: bulk.id, counted: '45,25' }] } });
   check('Kiểm kê số lẻ 45,25: chênh lệch −0,45 ghi đúng', countDec.status === 200 && (await row(bulk.id)).stock_bs === 45.25 && (await ledgerSum(bulk.id, 'KH_BS')).last.quantity === -0.45, short((await ledgerSum(bulk.id, 'KH_BS')).last));
   const bulkNc = await ledgerSum(bulk.id, 'KH_NC');

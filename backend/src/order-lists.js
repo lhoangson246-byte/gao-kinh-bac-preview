@@ -82,6 +82,14 @@ export function listAdminOrders({ status, from = null, to = null, limit = 30, of
   const productIds = [...new Set(items.filter((i) => i.product_id).map((i) => i.product_id))];
   const stocks = productIds.length ? new Map(db.prepare(`SELECT id, stock, stock_bs, weight_kg FROM products WHERE id IN (${productIds.map(() => '?').join(',')})`)
     .all(...productIds).map((p) => [p.id, p])) : new Map();
+  // Số đã có lệnh lấy hàng được cửa hàng nhận, theo đơn + loại hàng.
+  const picked = new Map();
+  if (rows.length) {
+    for (const r of db.prepare(`
+      SELECT s.order_id, i.product_id, SUM(i.quantity) AS q FROM store_pickups s JOIN store_pickup_items i ON i.pickup_id = s.id
+      WHERE s.status = 'accepted' AND s.order_id IN (${rows.map(() => '?').join(',')}) GROUP BY s.order_id, i.product_id
+    `).all(...rows.map((r) => r.id))) picked.set(`${r.order_id}:${r.product_id}`, r.q);
+  }
   for (const row of rows) {
     row.stock_warnings = [];
     if (!['pending', 'confirmed', 'shipping'].includes(row.status)) continue;
@@ -91,10 +99,15 @@ export function listAdminOrders({ status, from = null, to = null, limit = 30, of
       if (!p) continue;
       const warehouse = item.warehouse || row.warehouse || 'KH_BS';
       const here = warehouse === 'KH_NC' ? p.stock : p.stock_bs;
-      if (here >= 0) continue;
-      const short = Math.min(item.quantity, -here);
+      // 01/12/2026: kho của đơn thiếu thì phần thiếu đã trừ ngay ở nơi kia (other_qty) — nhắc kế toán gửi lệnh để
+      // shipper qua đó lấy, tới khi cửa hàng nhận lệnh. Đơn cũ (trước 01/12) còn cách cũ: kho của đơn bị âm.
+      const otherQty = Number(item.other_qty) || 0;
+      const pickedQty = picked.get(`${row.id}:${item.product_id}`) || 0;
+      const short = otherQty > 0 ? Math.round((otherQty - pickedQty) * 1000) / 1000 : here < 0 ? Math.min(item.quantity, -here) : 0;
+      if (short <= 0) continue;
       row.stock_warnings.push({
         product_name: item.product_name, unit: item.unit, warehouse, short, short_kg: p.weight_kg > 0 ? Math.round(short * p.weight_kg * 10) / 10 : null,
+        taken: otherQty > 0,   // true = phần thiếu đã trừ sẵn ở nơi kia
         other_warehouse: warehouse === 'KH_NC' ? 'KH_BS' : 'KH_NC', other_stock: warehouse === 'KH_NC' ? p.stock_bs : p.stock,
         other_kg: p.weight_kg > 0 ? Math.round((warehouse === 'KH_NC' ? p.stock_bs : p.stock) * p.weight_kg * 10) / 10 : null,
       });

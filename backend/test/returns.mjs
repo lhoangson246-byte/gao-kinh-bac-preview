@@ -42,12 +42,14 @@ try {
 
   const mixed = await guestOrder([{ product_id: a.id, quantity: 2 }, { product_id: b.id, quantity: 3 }], 1);
   const ra = await row(a.id); const rb = await row(b.id);
-  check('Đơn web luôn trừ Kho Bồ Sơn (kể cả món kho đã hết: âm 2), cửa hàng giữ nguyên', mixed.status === 201 && ra.stock_bs === -2 && ra.stock_nc === 30
+  // 01/12/2026: không âm — món Bồ Sơn đã hết thì 2 túi trừ ngay ở cửa hàng (30 → 28).
+  check('Đơn web trừ Kho Bồ Sơn; món Bồ Sơn hết thì trừ ở cửa hàng (28), Bồ Sơn giữ 0', mixed.status === 201 && ra.stock_bs === 0 && ra.stock_nc === 28
     && rb.stock_bs === 47 && rb.stock_nc === 5, short({ s: mixed.status, m: mixed.data.message, ra, rb }));
   let o = await adminOrder(mixed.data.order?.id);
   check('Từng dòng của đơn web ghi kho Bồ Sơn', o?.warehouse === 'KH_BS' && o.items.every((i) => i.warehouse === 'KH_BS'), short(o?.items));
-  check('Thẻ đơn báo đúng món thiếu: thiếu 2 túi (10 kg), cửa hàng còn 150 kg; món đủ hàng không báo', o?.stock_warnings?.length === 1
-    && o.stock_warnings[0].product_name === a.name && o.stock_warnings[0].short === 2 && o.stock_warnings[0].short_kg === 10 && o.stock_warnings[0].other_kg === 150, short(o?.stock_warnings));
+  check('Thẻ đơn báo đúng món thiếu: 2 túi (10 kg) lấy ở cửa hàng (còn 140 kg); món đủ hàng không báo', o?.stock_warnings?.length === 1
+    && o.stock_warnings[0].product_name === a.name && o.stock_warnings[0].short === 2 && o.stock_warnings[0].short_kg === 10 && o.stock_warnings[0].other_kg === 140
+    && o.stock_warnings[0].taken === true, short(o?.stock_warnings));
 
   const pickup = (token, body) => call('/admin/inventory/pickups', { method: 'POST', token, body });
   check('Chỉ xem kho / bán quầy không tạo được lệnh lấy hàng (403)', (await pickup(viewer, { order_id: o.id, items: [{ product_id: a.id, quantity: 2 }] })).status === 403
@@ -55,8 +57,8 @@ try {
   check('Lấy quá số trong đơn / món không có trong đơn bị từ chối (400)', (await pickup(accountant, { order_id: o.id, items: [{ product_id: a.id, quantity: 3 }] })).status === 400
     && (await pickup(accountant, { order_id: o.id, items: [{ product_id: 999999, quantity: 1 }] })).status === 400);
   const created = await pickup(accountant, { order_id: o.id, items: [{ product_id: a.id, quantity: 2 }], note: 'Anh Diệu qua lấy' });
-  check('Kế toán gửi lệnh lấy hàng ở cửa hàng (LH…): chưa trừ kho nào', created.status === 201 && /^LH\d{6}$/.test(created.data.pickup?.code || '')
-    && (await row(a.id)).stock_nc === 30 && (await row(a.id)).stock_bs === -2, short(created.data));
+  check('Kế toán gửi lệnh lấy hàng ở cửa hàng (LH…): không trừ thêm', created.status === 201 && /^LH\d{6}$/.test(created.data.pickup?.code || '')
+    && (await row(a.id)).stock_nc === 28 && (await row(a.id)).stock_bs === 0, short(created.data));
   check('Lệnh đã đủ số trong đơn thì không gửi thêm (400)', (await pickup(accountant, { order_id: o.id, items: [{ product_id: a.id, quantity: 1 }] })).status === 400);
   o = await adminOrder(o.id);
   check('Thẻ đơn hiện lệnh đang chờ cửa hàng nhận', o.pickups?.[0]?.status === 'requested' && o.pickups[0].items[0].quantity === 2);
@@ -65,23 +67,24 @@ try {
   const accepted = await call(`/admin/inventory/pickups/${created.data.pickup.id}/accept`, { method: 'POST', token: seller, body: {} });
   {
     const x = await row(a.id);
-    check('Cửa hàng nhận lệnh: Nguyễn Cao trừ 2 (28), Kho Bồ Sơn được bù về 0', accepted.status === 200 && x.stock_nc === 28 && x.stock_bs === 0, short({ s: accepted.status, x }));
+    check('Cửa hàng nhận lệnh: không trừ lại lần hai (cửa hàng 28, Bồ Sơn 0)', accepted.status === 200 && x.stock_nc === 28 && x.stock_bs === 0, short({ s: accepted.status, x }));
   }
   check('Nhận lệnh hai lần bị chặn (409)', (await call(`/admin/inventory/pickups/${created.data.pickup.id}/accept`, { method: 'POST', token: seller, body: {} })).status === 409);
   o = await adminOrder(o.id);
   check('Thẻ đơn hết cảnh báo, lệnh ghi "đã nhận" kèm người nhận', !o.stock_warnings?.length && o.pickups[0].status === 'accepted' && !!o.pickups[0].handler_name, short(o.pickups));
   const ledger = (await inv(`/movements?product_id=${a.id}&group=transfer`)).data.movements;
-  check('Nhật ký kho ghi xuất ở cửa hàng và bù ở Bồ Sơn kèm mã lệnh', ledger.some((m) => m.kind === 'pickup_out' && m.warehouse === 'KH_NC' && m.quantity === -2 && m.ref_code === created.data.pickup.code)
-    && ledger.some((m) => m.kind === 'pickup_cover' && m.warehouse === 'KH_BS' && m.quantity === 2), short(ledger));
+  const saleLedger = (await inv(`/movements?product_id=${a.id}&warehouse=KH_NC&limit=50`)).data.movements;
+  check('Nhật ký kho ghi đơn trừ 2 ở cửa hàng kèm mã đơn và lý do (Bồ Sơn thiếu)', saleLedger.some((m) => m.kind === 'order' && m.quantity === -2 && m.ref_code === o.code && /thiếu/.test(m.note || ''))
+    && !ledger.some((m) => m.kind === 'pickup_out'), short(saleLedger.slice(0, 3)));
   // Từ chối: không đổi kho
   const second = await guestOrder([{ product_id: a.id, quantity: 1 }], 2);
   const req2 = await pickup(accountant, { order_id: second.data.order.id, items: [{ product_id: a.id, quantity: 1 }] });
   const rejected = await call(`/admin/inventory/pickups/${req2.data.pickup.id}/reject`, { method: 'POST', token: seller, body: { note: 'Cửa hàng cũng hết' } });
   check('Cửa hàng từ chối lệnh: không đổi kho, ghi lý do', rejected.status === 200 && rejected.data.pickup.status === 'rejected' && rejected.data.pickup.handle_note === 'Cửa hàng cũng hết'
-    && (await row(a.id)).stock_nc === 28 && (await row(a.id)).stock_bs === -1);
+    && (await row(a.id)).stock_nc === 27 && (await row(a.id)).stock_bs === 0);
   await call(`/admin/orders/${second.data.order.id}/status`, { method: 'PATCH', token: owner, body: { status: 'cancelled' } });
   await call(`/admin/orders/${mixed.data.order.id}/status`, { method: 'PATCH', token: owner, body: { status: 'cancelled' } });
-  check('Huỷ đơn: hàng trả về Kho Bồ Sơn', (await row(b.id)).stock_bs === 50 && (await row(a.id)).stock_bs === 2);
+  check('Huỷ đơn: hàng trả đúng nơi đã trừ (Bồ Sơn 50; món lấy ở cửa hàng trả về cửa hàng 30)', (await row(b.id)).stock_bs === 50 && (await row(a.id)).stock_bs === 0 && (await row(a.id)).stock_nc === 30);
   const over = await guestOrder([{ product_id: a.id, quantity: 31 }], 3);
   check('Vượt tổng hai nơi (30): đơn web bị từ chối', over.status === 400, short(over.data));
 

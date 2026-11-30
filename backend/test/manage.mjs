@@ -9,7 +9,20 @@ const check = (name, ok, detail = '') => {
   else { fail++; results.push(`  FAIL  ${name} ${detail}`); }
 };
 
+// 01/12/2026: quầy không bán quá tồn Cửa hàng Nguyễn Cao (tồn không âm). Hàng thử tạo ra có tồn ở Kho Bồ Sơn, nên trước mỗi
+// hoá đơn quầy trong bộ thử này, kiểm kê cho cửa hàng đủ hàng (đúng như cửa hàng điều chuyển / kiểm kê ngoài đời).
+let adminToken = null;
+async function stockUpStore(items) {
+  if (!adminToken || !Array.isArray(items) || !items.length) return;
+  const inv = (await call('/admin/inventory', { token: adminToken })).data.products || [];
+  const need = items.map((i) => ({ i, row: inv.find((p) => p.id === i.product_id) }))
+    .filter(({ i, row }) => row && row.stock_nc < (Number(i.quantity) || 0) + 5)
+    .map(({ i, row }) => ({ product_id: row.id, counted: Math.max(row.stock_nc, 0) + (Number(i.quantity) || 0) + 50 }));
+  if (need.length) await call('/admin/inventory/count', { method: 'POST', token: adminToken, body: { warehouse: 'KH_NC', kind: 'count', note: 'Chuẩn bị test', items: need } });
+}
+
 async function call(path, { method = 'GET', body, token } = {}) {
+  if (method === 'POST' && path === '/retail/invoices' && token && token === adminToken) await stockUpStore(body?.items);
   const headers = { 'Content-Type': 'application/json', 'X-CSRF-Protection': '1' };
   if (token) headers.Authorization = `Bearer ${token}`;
   const res = await fetch(`${BASE}/api${path}`, {
@@ -35,6 +48,7 @@ if (login.status === 429) {
 }
 check('Đăng nhập quản trị', login.status === 200 && login.data.user?.role === 'admin');
 const admin = login.data.token;
+adminToken = admin;
 
 /* ================================================================== *
  * 1. Quản lý tài khoản khách hàng

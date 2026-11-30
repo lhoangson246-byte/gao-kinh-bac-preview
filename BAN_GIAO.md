@@ -1977,6 +1977,17 @@ Kiểm thử: `npm --prefix backend run test:attendance` (27), `test:profiles` (
 - **Trang Sản phẩm (quản trị):** ô "Số lượng còn lại" thành **chỉ xem** — Cửa hàng Nguyễn Cao / Kho Bồ Sơn / Tổng (kg), số lấy từ Kho hàng, link sang Kho hàng. Dòng sản phẩm ghi tổng kg và "Nguyễn Cao … · Bồ Sơn …". Bỏ nút "Nhập kho" nhanh ở trang Sản phẩm (thay bằng nút "📦 Kho hàng"; component `StockReceive.jsx` không còn dùng).
 - **Máy chủ:** `PUT /api/admin/products/:id` gửi `stock` → 400 "Tồn kho chỉ sửa ở trang Kho hàng" (mọi thay đổi tồn đi qua nhập kho / điều chuyển / kiểm kê, có nhật ký kho). Tạo sản phẩm (`POST`) vẫn nhận tồn ban đầu qua API (form không gửi). Test `inventory.mjs` (84/84) và `group-order.mjs` cập nhật theo.
 
+## 01/12/2026 — Tồn kho không âm, sửa Kiểm kê (gõ 1.250 bị hiểu thành 1,25), quyền Kiểm kê
+
+- **Tồn không bao giờ âm** (chỉ 0 hoặc số dương, được lẻ 3 chữ số). `moveStock` mọi lần xuất đều có điều kiện "đủ hàng", không đủ thì trả false (bỏ `totalGuard` / `strict: false`).
+  - Đơn web / đơn nhân viên: trừ ở kho của đơn (Kho Bồ Sơn) phần còn có, **phần thiếu trừ ngay ở nơi kia** (Cửa hàng Nguyễn Cao); tổng hai nơi không đủ thì không nhận. Dòng đơn ghi `order_items.other_qty` / `other_warehouse`; nhật ký kho ghi dòng "đơn" ở cửa hàng kèm lý do "Kho Bồ Sơn thiếu…". Huỷ đơn trả đúng nơi đã trừ.
+  - Thẻ đơn (kế toán): "⚠️ Kho Bồ Sơn thiếu 10 kg — đã trừ ở Cửa hàng Nguyễn Cao", vẫn có nút gửi lệnh lấy hàng để cửa hàng chuẩn bị, shipper qua lấy. Nhận lệnh **không trừ lần hai** (đơn cũ trước 01/12 có Bồ Sơn âm thì vẫn như cũ: cửa hàng trừ, Bồ Sơn bù — cửa hàng không đủ thì báo lỗi). Trang shipper hiện "🏬 Qua Cửa hàng Nguyễn Cao lấy…" từ `store_take`.
+  - Bán tại quầy: không bán quá tồn cửa hàng trên máy (400 "chỉ còn … — điều chuyển từ Kho Bồ Sơn hoặc kiểm kê").
+  - Số âm còn từ trước (vd. Sén Gù −10 kg) không tự sửa — kiểm kê lại cho đúng hàng thật.
+- **Kiểm kê**: lỗi thật là ô số hiểu "1.250" thành 1,25 (dấu chấm thành phần lẻ) và form mặc định nhập theo túi trong khi bảng kho ghi kg → lưu sai, trông như không cập nhật. Sửa: `parseQty` kiểu Việt Nam (dấu chấm phân nghìn, dấu phẩy phần lẻ; "1.5" vẫn là 1,5), áp cho nhập kho / điều chuyển / kiểm kê; form Kiểm kê mặc định **kg**, cột Trên máy / Chênh lệch theo kg, dưới ô luôn hiện số máy hiểu ("= 1.250 kg · 250 túi"); không gõ được dấu trừ. Lưu xong bảng kho và số trên web đổi ngay (tồn đầu kỳ cũng vậy).
+- **Quyền Kiểm kê** = quyền `inventory.count` (kiểm tra ở máy chủ, nút ẩn khi không có quyền). Không mẫu quyền nào có sẵn quyền này. Chủ cửa hàng chỉ tick cho Nguyễn Thị Dung; kế toán không tick.
+- Migration `schema:2026-12-01-v1` (2 cột order_items). Test: inventory 86/86, returns 34/34, retail 111/111 (test tự kiểm kê cho cửa hàng đủ hàng trước khi bán), manage/promo cập nhật, isolated 281/281.
+
 ## Tự kiểm tra an toàn
 
 Có hai nhóm việc: nhóm máy kiểm tra hộ được, và nhóm chỉ chủ cửa hàng kiểm tra được.

@@ -69,6 +69,12 @@ const p150 = products.find((p) => p.price === 150000);
 const p35 = products.find((p) => p.price === 35000);     // Gạo nếp / gạo lứt
 check('Gạo ST25 LVS túi 5kg đã giảm còn 145.000₫', p145?.price === 145000, String(p145?.price));
 check('Có sản phẩm để bán tại quầy', !!p145 && !!p150 && !!p35);
+// 01/12/2026: quầy không bán quá tồn cửa hàng (tồn không âm) — kiểm kê cho cửa hàng đủ hàng trước khi thử bán.
+{
+  const inv = (await call('/admin/inventory', { token: admin })).data.products;
+  const low = inv.filter((x) => x.is_active && x.stock_nc < 300).map((x) => ({ product_id: x.id, counted: 300 }));
+  if (low.length) await call('/admin/inventory/count', { method: 'POST', token: admin, body: { warehouse: 'KH_NC', kind: 'count', note: 'Chuẩn bị test bán quầy', items: low } });
+}
 
 /* ---------- Khách mới ---------- */
 {
