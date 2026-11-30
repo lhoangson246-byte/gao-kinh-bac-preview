@@ -1,6 +1,7 @@
 import { NavLink, useLocation } from 'react-router-dom';
 import useScrollTabs from './useScrollTabs.js';
 import { useAuth } from '../context/AuthContext.jsx';
+import { PRICE_VIEW_PERMISSIONS } from '../priceAccess.js';
 
 const ADMIN_TAB_PERMISSIONS = ['orders.view', 'products.manage', 'customers.manage', 'revenue.view'];
 const INVENTORY_PERMISSIONS = ['inventory.view', 'inventory.receive', 'inventory.transfer', 'inventory.count'];
@@ -16,6 +17,7 @@ export default function StaffNav() {
   const links = [
     !isAdmin && can('delivery') && ['/quan-tri/giao-hang', '🛵 Giao hàng'],
     INVENTORY_PERMISSIONS.some((p) => can(p)) && ['/quan-tri/kho', '📦 Kho hàng'],
+    PRICE_VIEW_PERMISSIONS.some((p) => can(p)) && ['/quan-tri/bang-gia', '💰 Bảng giá'],
     can('debt.view') && ['/quan-tri/cong-no', '📒 Công nợ'],
     ['/quan-tri/cham-cong', '⏱ Chấm công'],
     (isAdmin || ADMIN_TAB_PERMISSIONS.some((p) => can(p))) && ['/quan-tri', '▤ Quản trị'],

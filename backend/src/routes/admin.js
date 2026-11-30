@@ -19,7 +19,8 @@ import { MAX_BANNERS, MAX_BRANCHES, readStorefront } from './settings.js';
 import {
   MAX_GROUPS, groupIdsByProduct, groupIdsOf, listGroups, setProductGroups, uniqueSlug,
 } from '../product-groups.js';
-import { getWholesale, wholesalePrices } from '../wholesale.js';
+import { getWholesale } from '../wholesale.js';
+import { logPriceChange, wholesalePriceMap } from '../pricing.js';
 import { MAP_ONLY_ADDRESS, parseMapLink, splitAddressMap } from '../map-link.js';
 import { ONLINE, ONLINE_STOCK_SQL, isWarehouse, moveStock, onlineWarehouseOf, stockColumn } from '../inventory.js';
 import { createOrderReturn } from '../order-returns.js';
@@ -228,8 +229,8 @@ router.post('/orders', async (req, res, next) => {
         errors.shipper_id = 'Người này không phải nhân viên giao hàng đang làm.';
       }
     }
-    // Khách buôn: giá từng dòng = giá nhân viên ghi, không có thì giá cố định của khách, không có nữa
-    // thì giá web. Khách lẻ: không nhận giá từ trình duyệt, luôn tính giá web.
+    // Khách buôn: giá từng dòng = giá nhân viên ghi, không có thì giá cố định của khách, rồi giá theo bậc kg/tháng
+    // ở Bảng giá (30/11/2026), không có nữa thì giá web. Khách lẻ: không nhận giá từ trình duyệt, luôn tính giá web.
     const items = Array.isArray(body.items) ? body.items : [];
     let wholesale = null;
     let priceOverrides = null;
@@ -239,7 +240,7 @@ router.post('/orders', async (req, res, next) => {
       if (!wholesale || !wholesale.is_active) errors.wholesale_customer_id = 'Chọn khách buôn trong danh sách.';
       if (body.discount_code) errors.discount_code = 'Khách buôn không áp dụng mã giảm giá.';
       if (wholesale?.is_active) {
-        priceOverrides = wholesalePrices(wholesale.id);
+        priceOverrides = wholesalePriceMap(wholesale);
         for (const line of items) {
           if (line?.price == null) continue;
           const price = toInteger(line.price, { min: 1, max: LIMITS.price });
@@ -1059,6 +1060,11 @@ router.put('/products/:id', (req, res, next) => {
       if (columns.length) {
         db.prepare(`UPDATE products SET ${columns.map((f) => `${f} = ?`).join(', ')} WHERE id = ?`)
           .run(...columns.map((f) => data[f]), productId);
+      }
+      // Đổi giá bán ở trang Sản phẩm cũng ghi nhật ký Bảng giá (30/11/2026).
+      if (data.price !== undefined && data.price !== before.price) {
+        logPriceChange({ kind: 'retail', product_id: productId, product_name: data.name ?? before.name, unit: data.unit ?? before.unit,
+          old_value: before.price, new_value: data.price, source: 'san-pham' }, req.user);
       }
       if (groupIds) setProductGroups(productId, groupIds);
     })();

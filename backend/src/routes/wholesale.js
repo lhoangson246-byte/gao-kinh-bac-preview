@@ -9,6 +9,7 @@ import { LIMITS, parseWeightKg } from '../constants.js';
 import { writeAdminAudit } from '../audit.js';
 import { getWholesale, shapeWholesale, wholesaleCode, wholesalePrices } from '../wholesale.js';
 import { parseMapLink, splitAddressMap } from '../map-link.js';
+import { effectiveTierPrices, tierOfCustomer } from '../pricing.js';
 
 /**
  * /api/admin/wholesale — khách buôn. Nhân viên được tạo đơn (orders.create) xem danh sách và bảng giá
@@ -47,7 +48,14 @@ router.get('/:id', canSee, (req, res, next) => {
     const id = toInteger(req.params.id, { min: 1 });
     const row = id && getWholesale(id);
     if (!row) throw new HttpError(404, 'Không tìm thấy khách buôn.');
-    res.json({ customer: shapeWholesale(row), prices: priceList(id) });
+    // Bậc giá buôn của khách (30/11/2026) và giá theo bậc đó — form tạo đơn điền sẵn: giá riêng → giá bậc → giá web.
+    const info = tierOfCustomer(row);
+    const tier = info.tier ? { id: info.tier.id, name: info.tier.name, min_kg: info.tier.min_kg } : null;
+    res.json({
+      customer: shapeWholesale(row), prices: priceList(id),
+      tier, tier_mode: info.mode, month_kg: { this_month: info.this_month, last_month: info.last_month },
+      tier_prices: tier ? [...effectiveTierPrices(tier.id)].map(([product_id, { price }]) => ({ product_id, price })) : [],
+    });
   } catch (err) { next(err); }
 });
 

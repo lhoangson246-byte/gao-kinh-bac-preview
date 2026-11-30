@@ -1458,5 +1458,58 @@ if (!db.prepare('SELECT 1 FROM app_migrations WHERE name = ?').get(deleteTestOrd
     CREATE INDEX IF NOT EXISTS idx_store_pickup_items_pickup ON store_pickup_items(pickup_id);
   `);
 
+  // 30/11/2026: BẢNG GIÁ nhập tay. Giá lẻ = products.price (giá web, giá bán tại quầy). Giá buôn chia BẬC theo số kg
+  // khách buôn mua trong tháng (vd. từ 1 tạ / 5 tạ / 1 tấn mỗi tháng), mỗi bậc một giá cho từng loại gạo. Mọi lần sửa
+  // giá lẻ, giá bậc, mốc bậc ghi vào nhật ký price_changes (ai sửa, lúc nào, cũ → mới).
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS price_tiers (
+      id          INTEGER PRIMARY KEY AUTOINCREMENT,
+      name        TEXT NOT NULL,
+      min_kg      REAL NOT NULL CHECK (min_kg > 0),
+      is_active   INTEGER NOT NULL DEFAULT 1,
+      created_at  TEXT NOT NULL DEFAULT (datetime('now')),
+      updated_at  TEXT
+    );
+    CREATE TABLE IF NOT EXISTS tier_prices (
+      tier_id     INTEGER NOT NULL REFERENCES price_tiers(id) ON DELETE CASCADE,
+      product_id  INTEGER NOT NULL REFERENCES products(id) ON DELETE CASCADE,
+      price       INTEGER NOT NULL CHECK (price > 0),
+      updated_by  INTEGER REFERENCES users(id) ON DELETE SET NULL,
+      updated_at  TEXT NOT NULL DEFAULT (datetime('now')),
+      PRIMARY KEY (tier_id, product_id)
+    );
+    CREATE TABLE IF NOT EXISTS price_changes (
+      id            INTEGER PRIMARY KEY AUTOINCREMENT,
+      batch_id      TEXT,
+      kind          TEXT NOT NULL,          -- retail · tier · tier_rule · customer_tier
+      product_id    INTEGER REFERENCES products(id) ON DELETE SET NULL,
+      product_name  TEXT,
+      unit          TEXT,
+      tier_id       INTEGER,
+      tier_name     TEXT,
+      old_value     REAL,
+      new_value     REAL,
+      detail        TEXT,
+      note          TEXT,
+      source        TEXT,                   -- bang-gia · san-pham · khach-buon
+      actor_id      INTEGER REFERENCES users(id) ON DELETE SET NULL,
+      actor_name    TEXT,
+      created_at    TEXT NOT NULL DEFAULT (datetime('now'))
+    );
+    CREATE INDEX IF NOT EXISTS idx_price_changes_time ON price_changes(created_at);
+    CREATE INDEX IF NOT EXISTS idx_price_changes_product ON price_changes(product_id);
+  `);
+  if (!db.prepare('PRAGMA table_info(wholesale_customers)').all().some((c) => c.name === 'price_tier_id')) {
+    // NULL = tự xếp bậc theo số kg đã mua; có giá trị = cửa hàng cố định bậc cho khách này.
+    db.exec('ALTER TABLE wholesale_customers ADD COLUMN price_tier_id INTEGER REFERENCES price_tiers(id) ON DELETE SET NULL');
+  }
+  // Ba mốc mặc định theo ví dụ của chủ cửa hàng (chưa có giá nào — kế toán nhập tay, sửa được mốc).
+  if (!db.prepare('SELECT 1 FROM price_tiers LIMIT 1').get()) {
+    const addTier = db.prepare('INSERT INTO price_tiers (name, min_kg) VALUES (?, ?)');
+    addTier.run('Từ 1 tạ/tháng', 100);
+    addTier.run('Từ 5 tạ/tháng', 500);
+    addTier.run('Từ 1 tấn/tháng', 1000);
+  }
+
   db.prepare('INSERT OR IGNORE INTO app_migrations (name) VALUES (?)').run(SCHEMA_VERSION);
 }

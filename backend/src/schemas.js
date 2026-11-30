@@ -322,6 +322,26 @@ add('closing', 'GET', /^\/?$/, empty, obj({ day: z.string().max(10).optional(), 
 // Chấm công: giờ vào / ra do máy chủ ghi, nên chấm vào / ra không nhận dữ liệu nào.
 // Sản phẩm mua kèm (upsale) ở giỏ hàng, theo thứ tự gửi lên.
 add('admin', 'PUT', /^\/upsell\/?$/, obj({ ids: z.array(id).max(12) }));
+// Bảng giá (30/11/2026): giá lẻ (giá web) + giá buôn theo bậc kg/tháng, nhật ký thay đổi giá.
+add('prices', 'GET', /^\/?$/);
+add('prices', 'PUT', /^\/?$/, obj({
+  note: optionalText(300),
+  changes: z.array(obj({
+    product_id: id,
+    price: integer(1, LIMITS.price).optional(),
+    tiers: z.array(obj({ tier_id: id, price: integer(1, LIMITS.price).nullable() })).max(10).optional(),
+  })).min(1).max(500),
+}));
+add('prices', 'PUT', /^\/tiers\/?$/, obj({
+  note: optionalText(300),
+  tiers: z.array(obj({ id: id.optional(), name: text(60), min_kg: decimal(0.1, 1_000_000), is_active: flag.optional() })).min(1).max(8),
+}));
+add('prices', 'GET', /^\/log\/?$/, empty, obj({
+  from: day.optional(), to: day.optional(), product_id: id.optional(), kind: z.enum(['retail', 'tier', 'tier_rule', 'customer_tier']).optional(),
+  limit: integer(1, 1000).optional(), offset: integer(0, 100000).optional(),
+}));
+add('prices', 'GET', /^\/customers\/?$/);
+add('prices', 'PUT', /^\/customers\/[^/]+\/?$/, obj({ price_tier_id: id.nullable() }));
 // Kho hàng: hai kho, phiếu nhập, điều chuyển, kiểm kê, nhật ký kho.
 const warehouseCode = z.enum(['KH_NC', 'KH_BS']);
 const stockQty = decimal(0, 100_000).or(z.literal('')).nullable().optional();

@@ -29,6 +29,7 @@ const Debts = lazy(() => import('./pages/Debts.jsx'));
 const DayClosing = lazy(() => import('./pages/DayClosing.jsx'));
 const Attendance = lazy(() => import('./pages/Attendance.jsx'));
 const Inventory = lazy(() => import('./pages/Inventory.jsx'));
+const PriceList = lazy(() => import('./pages/PriceList.jsx'));
 import NotFound from './pages/NotFound.jsx';
 
 // Khoá dịch cho tiêu đề tab của từng trang khách; trang quản trị giữ tiếng Việt.
@@ -116,6 +117,10 @@ export default function App() {
           <Route
             path="/quan-tri/kho"
             element={<ProtectedRoute staffOnly><Inventory /></ProtectedRoute>}
+          />
+          <Route
+            path="/quan-tri/bang-gia"
+            element={<ProtectedRoute staffOnly><PriceList /></ProtectedRoute>}
           />
           <Route path="*" element={<NotFound />} />
         </Routes>

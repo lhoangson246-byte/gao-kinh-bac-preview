@@ -1945,6 +1945,22 @@ Kiểm thử: `npm --prefix backend run test:attendance` (27), `test:profiles` (
 - `GET /api/proofs/:id` cho thêm quyền `orders.manage` (người điều phối xem được ảnh).
 - Kiểm thử: `test/debts.mjs` 82/82 (thêm: chuyển khoản thiếu ảnh / trùng ảnh bị chặn, giờ chụp, mục đã giao hôm nay trên bản đồ).
 
+## 30/11/2026 — Bảng giá: giá lẻ (web) + giá buôn theo bậc kg/tháng, nhật ký thay đổi giá, in ra giấy
+
+- **Trang mới `/quan-tri/bang-gia`** (thanh bên Quản trị và hàng tab nhân viên: "💰 Bảng giá"), ba thẻ:
+  - **Bảng giá:** mỗi loại hàng một dòng, cột Giá lẻ (web) và một cột cho mỗi bậc giá buôn. Sửa nhiều ô rồi bấm "Lưu bảng giá" (kèm ghi chú) — một transaction. Ô bậc để trống = dùng giá bậc thấp hơn gần nhất, không có nữa thì giá lẻ (ô hiện gợi ý "= 305.000"). Giá bậc cao hơn bậc dưới được tô đỏ cảnh báo (không chặn). Hiện giá/kg dưới mỗi ô. "Sửa mốc bậc": đổi tên, mốc kg/tháng, thêm, ngừng bậc (tối đa 8).
+  - **Khách buôn & bậc:** kg tháng trước / tháng này, bậc đang áp dụng; chọn "Tự xếp theo kg" hoặc "Cố định: bậc …".
+  - **Nhật ký thay đổi:** lọc theo ngày, loại hàng, loại thay đổi; cũ → mới, chênh lệch (số và %), người sửa, nơi sửa, ghi chú.
+  - Cả ba thẻ có nút **In** (portal `.price-print-root`, `html.printing-prices`): đầu trang lấy thông tin công ty ở CẬP NHẬT → Hoá đơn, chân trang ký Người lập / Người duyệt. In bảng giá chọn được cột (giá lẻ, từng bậc) và chỉ hàng đang bán.
+- **Giá lẻ = `products.price`**: sửa ở Bảng giá là giá web, giá quầy đổi ngay. Giá lẻ không được ≥ giá gạch (original_price) — báo lỗi, cả lô không lưu.
+- **Giá buôn theo bậc** (bảng `price_tiers`, `tier_prices`; mặc định 3 bậc theo ví dụ của chủ cửa hàng: từ 100 kg, 500 kg, 1.000 kg mỗi tháng, CHƯA có giá — kế toán nhập).
+  - Bậc của khách buôn (`wholesale_customers.price_tier_id`, NULL = tự xếp): tự xếp theo **số lớn hơn giữa kg tháng trước và kg tháng này** (đơn chưa huỷ, tính đến trước đơn đang tạo; tháng theo giờ VN). Chưa đạt bậc thấp nhất → giá lẻ.
+  - Đơn khách buôn do nhân viên tạo (`POST /api/admin/orders`): giá nhân viên sửa tay → giá riêng cố định của khách (`wholesale_prices`) → giá bậc → giá lẻ (`pricing.js` `wholesalePriceMap`). Form tạo đơn hiện bậc của khách, kg tháng này/tháng trước và điền sẵn giá bậc.
+  - Khách buôn tự đặt trên web vẫn trả giá web (như trước).
+- **Nhật ký `price_changes`**: kind `retail` / `tier` / `tier_rule` / `customer_tier`, nguồn `bang-gia` / `san-pham` / `khach-buon`. Sửa giá ở trang Sản phẩm cũng ghi vào đây. Mỗi lần lưu cũng ghi `admin_audit_logs`.
+- **API** `/api/admin/prices`: `GET /`, `PUT /`, `PUT /tiers`, `GET /log`, `GET /customers`, `PUT /customers/:id`. Xem: prices.manage, products.manage, wholesale.manage, orders.create, orders.manage, retail.sell, inventory.view (không trả giá vốn). Sửa: quyền mới **`prices.manage`** (đã thêm vào mẫu quyền Kế toán; tài khoản kế toán đang có phải được chủ cửa hàng tick thêm ở Nhân viên). Đặt bậc cho khách: prices.manage hoặc wholesale.manage.
+- Schema `schema:2026-11-30-v1`. Kiểm thử: `test/prices.mjs` 34/34 (`npm run test:prices`).
+
 ## Tự kiểm tra an toàn
 
 Có hai nhóm việc: nhóm máy kiểm tra hộ được, và nhóm chỉ chủ cửa hàng kiểm tra được.

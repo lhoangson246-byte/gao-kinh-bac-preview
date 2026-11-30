@@ -89,7 +89,9 @@ export default function ManualOrderForm({ shippers, onCreated, onClose }) {
     || ((profile.location || '') !== form.map_url.trim() && !!profile.location));
   const byId = Object.fromEntries(products.map((p) => [String(p.id), p]));
   const fixedPrice = (productId) => ws?.prices.get(Number(productId));
-  const defaultPrice = (productId) => fixedPrice(productId) ?? byId[productId]?.price ?? '';
+  // Giá theo bậc kg/tháng của khách ở Bảng giá (30/11/2026): giá riêng cố định → giá bậc → giá web.
+  const tierPrice = (productId) => ws?.tierPrices?.get(Number(productId));
+  const defaultPrice = (productId) => fixedPrice(productId) ?? tierPrice(productId) ?? byId[productId]?.price ?? '';
   const setLine = (index, patch) => setLines((cur) => cur.map((line, i) => (i === index ? { ...line, ...patch } : line)));
   const pickProduct = (index, productId) => setLine(index, { product_id: productId, price: wholesale && productId ? String(defaultPrice(productId)) : '' });
   const fromMain = warehouse === 'KH_BS';
@@ -100,7 +102,7 @@ export default function ManualOrderForm({ shippers, onCreated, onClose }) {
   const otherStock = (p) => stockAt(p, fromMain ? 'KH_NC' : 'KH_BS');
   // 24/11/2026: nhận đơn theo TỔNG hai nơi; kho xuất thiếu thì vẫn tạo được đơn (máy báo để điều chuyển).
   const totalStock = (p) => avail(p) + otherStock(p);
-  const selectable = products.filter((p) => p.price > 0 || (wholesale && fixedPrice(p.id)));
+  const selectable = products.filter((p) => p.price > 0 || (wholesale && (fixedPrice(p.id) || tierPrice(p.id))));
   const pickWarehouse = (code) => {
     if (code === warehouse) return;
     setWarehouse(code);                // giữ nguyên các dòng hàng; dòng nào kho mới không đủ sẽ báo đỏ
@@ -127,12 +129,13 @@ export default function ManualOrderForm({ shippers, onCreated, onClose }) {
   /** Điền khách buôn vào đơn: người nhận, địa chỉ, định vị đã lưu và giá cố định cho các dòng đã chọn. */
   const applyCustomer = (detail) => {
     const prices = new Map(detail.prices.map((p) => [p.product_id, p.price]));
-    setWs({ customer: detail.customer, prices });
+    const tierPrices = new Map((detail.tier_prices || []).map((p) => [p.product_id, p.price]));
+    setWs({ customer: detail.customer, prices, tierPrices, tier: detail.tier || null, tierMode: detail.tier_mode, monthKg: detail.month_kg || null });
     setForm((cur) => ({
       ...cur, receiver_name: detail.customer.contact_name, phone: detail.customer.phone,
       address: detail.customer.address || cur.address, map_url: detail.customer.map_url || cur.map_url, discount_code: '',
     }));
-    setLines((cur) => cur.map((l) => (l.product_id ? { ...l, price: String(prices.get(Number(l.product_id)) ?? byId[l.product_id]?.price ?? '') } : l)));
+    setLines((cur) => cur.map((l) => (l.product_id ? { ...l, price: String(prices.get(Number(l.product_id)) ?? tierPrices.get(Number(l.product_id)) ?? byId[l.product_id]?.price ?? '') } : l)));
     setErrors({});
   };
 
@@ -154,8 +157,11 @@ export default function ManualOrderForm({ shippers, onCreated, onClose }) {
       const rest = (cur || []).filter((c) => c.id !== result.customer.id);
       return result.customer.is_active ? [...rest, result.customer] : rest;
     });
-    if (result.customer.is_active) applyCustomer(result);
-    else setWs(null);
+    if (result.customer.is_active) {
+      applyCustomer(result);
+      // Lấy thêm bậc giá của khách (thêm / sửa khách không trả về bậc).
+      api.adminWholesaleGet(result.customer.id).then(applyCustomer).catch(() => {});
+    } else setWs(null);
   };
 
   // Gạo hay đặt của khách (các loại có giá cố định, còn hàng, chưa có trong đơn): bấm là thêm vào đơn.
@@ -244,7 +250,9 @@ export default function ManualOrderForm({ shippers, onCreated, onClose }) {
         <div className="ws-picker">
           {ws ? (
             <div className="ws-chosen">
-              <span><b>{ws.customer.code}</b> · {ws.customer.company}<small>{ws.customer.contact_name} · {ws.customer.phone}{ws.prices.size ? ` · ${ws.prices.size} loại có giá riêng` : ' · chưa có giá riêng'}</small></span>
+              <span><b>{ws.customer.code}</b> · {ws.customer.company}<small>{ws.customer.contact_name} · {ws.customer.phone}{ws.prices.size ? ` · ${ws.prices.size} loại có giá riêng` : ' · chưa có giá riêng'}</small>
+                <small className="ws-tier">💰 {ws.tier ? <>Giá buôn <b>{ws.tier.name}</b>{ws.tierMode === 'fixed' ? ' (cố định)' : ''}</> : <>Chưa đạt bậc giá buôn — tính giá web</>}
+                  {ws.monthKg ? ` · tháng này ${String(ws.monthKg.this_month).replace('.', ',')} kg, tháng trước ${String(ws.monthKg.last_month).replace('.', ',')} kg` : ''}</small></span>
               <span className="ws-chosen-actions">
                 {ws.customer.map_url && <a className="btn btn-secondary" href={ws.customer.map_url} target="_blank" rel="noopener noreferrer">📍 Định vị</a>}
                 {canManageCustomers && <button type="button" className="btn btn-secondary" onClick={() => setCustForm({ customer: ws.customer })}>Sửa khách / giá</button>}
@@ -338,7 +346,7 @@ export default function ManualOrderForm({ shippers, onCreated, onClose }) {
                 <option value="">— Chọn loại gạo —</option>
                 {selectable.map((p) => (
                   <option key={p.id} value={p.id} disabled={totalStock(p) <= 0 && String(p.id) !== line.product_id}>
-                    {p.name} · {p.unit} · {wholesale && fixedPrice(p.id) ? `giá riêng ${formatVND(fixedPrice(p.id))}` : formatVND(p.price)}
+                    {p.name} · {p.unit} · {wholesale && fixedPrice(p.id) ? `giá riêng ${formatVND(fixedPrice(p.id))}` : wholesale && tierPrice(p.id) ? `giá buôn ${formatVND(tierPrice(p.id))}` : formatVND(p.price)}
                     {avail(p) > 0 ? ` (còn ${avail(p)})` : ` (${whName.toLowerCase()} hết${otherStock(p) > 0 ? `, ${fromMain ? 'cửa hàng' : 'kho'} còn ${otherStock(p)}` : ''})`}
                   </option>
                 ))}
@@ -349,7 +357,7 @@ export default function ManualOrderForm({ shippers, onCreated, onClose }) {
                 <label className="manual-price">
                   <input className="input" inputMode="numeric" value={line.price} disabled={!line.product_id}
                          onChange={(e) => setLine(index, { price: e.target.value.replace(/\D/g, '') })} aria-label={`Giá bán ${index + 1}`} placeholder="Giá bán" />
-                  {product && <small>web {formatVND(product.price)}{fixedPrice(product.id) ? ` · riêng ${formatVND(fixedPrice(product.id))}` : ''}</small>}
+                  {product && <small>web {formatVND(product.price)}{tierPrice(product.id) ? ` · bậc ${formatVND(tierPrice(product.id))}` : ''}{fixedPrice(product.id) ? ` · riêng ${formatVND(fixedPrice(product.id))}` : ''}</small>}
                 </label>
               ) : (
                 product && <span className="manual-unit-price">{formatVND(product.price)}</span>

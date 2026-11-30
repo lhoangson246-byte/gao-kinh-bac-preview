@@ -27,6 +27,7 @@ import DispatchPanel from '../components/DispatchPanel.jsx';
 import OrderLocation from '../components/OrderLocation.jsx';
 import { OrderPickups, PickupForm } from '../components/StorePickup.jsx';
 import ProofHover from '../components/ProofHover.jsx';
+import { PRICE_VIEW_PERMISSIONS } from '../priceAccess.js';
 import OrderPrint from '../components/OrderPrint.jsx';
 import { ListSkeleton } from '../components/Skeleton.jsx';
 import useScrollTabs from '../components/useScrollTabs.js';
@@ -586,6 +587,10 @@ export default function Admin() {
           {['inventory.view', 'inventory.receive', 'inventory.transfer', 'inventory.count'].some((p) => can(p)) && <Link to="/quan-tri/kho" className="admin-sidebar-link">
             <span aria-hidden="true">📦</span>
             <span>Kho hàng<small>Tồn Nguyễn Cao, Bồ Sơn, nhập và điều chuyển</small></span>
+          </Link>}
+          {PRICE_VIEW_PERMISSIONS.some((p) => can(p)) && <Link to="/quan-tri/bang-gia" className="admin-sidebar-link">
+            <span aria-hidden="true">💰</span>
+            <span>Bảng giá<small>Giá lẻ, giá buôn theo bậc, nhật ký, in</small></span>
           </Link>}
           {can('retail.sell') && <Link to="/quan-tri/ban-hang" className="admin-sidebar-link">
             <span aria-hidden="true">◧</span>

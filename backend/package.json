@@ -39,6 +39,7 @@
     "test:business": "node test/business.mjs",
     "test:routes": "node test/routes.mjs",
     "test:geocode": "node test/geocode.mjs",
+    "test:prices": "node test/prices.mjs",
     "check:live": "node test/live-security.mjs"
   },
   "dependencies": {

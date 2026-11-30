@@ -176,6 +176,13 @@ export const api = {
   adminRoutes: ({ radius = '2', split = true } = {}) => request(`/admin/routes?${new URLSearchParams({ radius: String(radius), split: split ? '1' : '0' })}`, { auth: true }),
   /** Bản đồ điều phối: đơn đã xác nhận / đang giao + shipper (21/11/2026). */
   adminDispatch: () => request('/admin/dispatch', { auth: true }),
+  // Bảng giá (30/11/2026): giá lẻ + giá buôn theo bậc kg/tháng, nhật ký thay đổi giá.
+  priceSheet: () => request('/admin/prices', { auth: true }),
+  priceSave: (changes, note) => request('/admin/prices', { method: 'PUT', auth: true, body: { changes, ...(note ? { note } : {}) } }),
+  priceTiersSave: (tiers, note) => request('/admin/prices/tiers', { method: 'PUT', auth: true, body: { tiers, ...(note ? { note } : {}) } }),
+  priceLog: (params = {}) => request(`/admin/prices/log?${new URLSearchParams(Object.entries(params).filter(([, v]) => v !== '' && v != null))}`, { auth: true }),
+  priceCustomers: () => request('/admin/prices/customers', { auth: true }),
+  priceSetCustomerTier: (id, tierId) => request(`/admin/prices/customers/${id}`, { method: 'PUT', auth: true, body: { price_tier_id: tierId } }),
   /** Tự tìm định vị (chạy ngầm) cho vài đơn chưa có (22/11/2026). */
   adminLocateOrders: () => request('/admin/orders/locate', { method: 'POST', auth: true }),
   adminAssignTrip: (orderIds, shipperId) => request('/admin/routes/assign', { method: 'POST', auth: true, body: { order_ids: orderIds, shipper_id: shipperId } }),
