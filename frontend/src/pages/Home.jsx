@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { api, formatVND, salePercent } from '../api';
+import { api, formatNumber, formatVND, salePercent } from '../api';
 import { useCart } from '../context/CartContext.jsx';
 import ProductImage from '../components/ProductImage.jsx';
 import { ProductGridSkeleton } from '../components/Skeleton.jsx';
@@ -31,6 +31,40 @@ function pointsPerUnit(product) {
   return Math.floor(product.price / 1000);
 }
 
+/**
+ * Số còn lại quy ra kg (30/11/2026): "Còn 480 kg" thay cho "Còn 96 túi 5kg". Hàng không có khối lượng (đồ khô…)
+ * vẫn hiện theo đơn vị của nó.
+ */
+function stockLabel(product, t, unit) {
+  const weight = Number(product.weight_kg) || 0;
+  if (weight > 0) return t('card.leftKg', { n: formatNumber(Math.round(product.stock * weight * 10) / 10) });
+  return t('card.left', { n: product.stock, unit: unit(product.unit) });
+}
+
+/** Hàng lướt ngang (Đi chợ hộ): nút ‹ › cuộn từng khung trên máy tính; điện thoại vuốt ngang. */
+function ScrollRow({ children, label, prevLabel, nextLabel }) {
+  const ref = useRef(null);
+  const [edge, setEdge] = useState({ start: true, end: false });
+  const update = () => {
+    const el = ref.current;
+    if (!el) return;
+    setEdge({ start: el.scrollLeft <= 4, end: el.scrollLeft + el.clientWidth >= el.scrollWidth - 4 });
+  };
+  useEffect(() => {
+    update();
+    window.addEventListener('resize', update);
+    return () => window.removeEventListener('resize', update);
+  });
+  const go = (dir) => ref.current?.scrollBy({ left: dir * ref.current.clientWidth * 0.85, behavior: 'smooth' });
+  return (
+    <div className="hscroll">
+      <button type="button" className="hscroll-nav prev" onClick={() => go(-1)} disabled={edge.start} aria-label={prevLabel}>‹</button>
+      <div className="hscroll-row" ref={ref} onScroll={update} role="list" aria-label={label}>{children}</div>
+      <button type="button" className="hscroll-nav next" onClick={() => go(1)} disabled={edge.end} aria-label={nextLabel}>›</button>
+    </div>
+  );
+}
+
 /** 0912345678 → 0912 345 678 cho dễ đọc. */
 const formatPhone = (phone) => phone.replace(/^(\d{4})(\d{3})(\d{3})$/, '$1 $2 $3');
 
@@ -46,6 +80,7 @@ export default function Home() {
   const [inStockOnly, setInStockOnly] = useState(false);
   const [group, setGroup] = useState('');
   const [groups, setGroups] = useState([]);   // nhóm gạo cửa hàng tạo: [{ slug, name, count }]
+  const [hotProducts, setHotProducts] = useState([]);   // hàng lướt ngang "Đi chợ hộ" ở đầu danh mục (30/11/2026)
   const [banners, setBanners] = useState([]);
   const [contactPhone, setContactPhone] = useState('');
   const [zaloPhone, setZaloPhone] = useState('');
@@ -114,6 +149,19 @@ export default function Home() {
     return () => { cancelled = true; };
   }, []);
 
+  // Nhóm "Đi chợ hộ": hiện thành một hàng lướt ngang ở đầu danh mục; bấm vào nhóm thì cả nhóm cũng xếp ngang.
+  const hotGroup = groups.find((g) => isHotGroup(g.name));
+  const showHotRow = !!hotGroup && !q && !inStockOnly && group === '';
+  const hotLayout = !!hotGroup && group === hotGroup.slug && !q;
+  useEffect(() => {
+    if (!hotGroup) return undefined;
+    let cancelled = false;
+    api.products('', { group: hotGroup.slug })
+      .then(({ products: list }) => { if (!cancelled) setHotProducts(list || []); })
+      .catch(() => {});
+    return () => { cancelled = true; };
+  }, [hotGroup?.slug]);   // eslint-disable-line react-hooks/exhaustive-deps
+
   const currentGroup = groups.find((g) => g.slug === group);
   const heading = group === SALE_GROUP ? t('group.sale.heading') : currentGroup ? currentGroup.name : t('group.all.heading');
   const emptyText = group === SALE_GROUP ? t('group.sale.empty') : currentGroup ? t('group.custom.empty') : t('group.all.empty');
@@ -124,6 +172,80 @@ export default function Home() {
     setAdded(product.id);
     window.clearTimeout(addedTimer.current);
     addedTimer.current = window.setTimeout(() => setAdded(null), 1400);
+  };
+
+  const renderCard = (product, index, extraClass = '') => {
+    const unpriced = product.price <= 0;          // cửa hàng chưa nhập giá
+    const soldOut = product.stock <= 0;
+    const canBuy = !unpriced && !soldOut;
+    const sale = unpriced ? 0 : salePercent(product);
+    const hot = product.upsell_rank != null;
+    const low = canBuy && product.stock <= 10;
+    // Ảnh nhỏ trên điện thoại chỉ giữ MỘT nhãn: hết hàng / chưa có giá > giảm giá > HOT > sắp hết.
+    const badge = !canBuy ? 'stock' : sale > 0 ? 'sale' : hot ? 'hot' : low ? 'stock' : '';
+    const quantity = inCart.get(product.id) || 0;
+    return (
+      <article key={product.id} className={`product-card${quantity > 0 ? ' in-cart' : ''}${extraClass}`} role={extraClass ? 'listitem' : undefined}>
+        <div className="product-image">
+          <ProductImage src={product.image_url || FALLBACK_IMAGE} alt={product.name} first={index === 0} eager={index < 3} />
+          {sale > 0 && <span className={`sale-tag${badge === 'sale' ? ' badge-main' : ''}`} aria-label={t('card.saleAria', { n: sale })}>−{sale}%</span>}
+          {hot && <span className={`product-hot${sale > 0 ? ' below' : ''}${badge === 'hot' ? ' badge-main' : ''}`}>HOT</span>}
+          {unpriced
+            ? <span className="stock-tag pending badge-main">{t('card.pricePending')}</span>
+            : soldOut
+              ? <span className="stock-tag sold-out badge-main">{t('card.soldOut')}</span>
+              : low && <span className={`stock-tag${badge === 'stock' ? ' badge-main' : ''}`}>{t('card.lowStock')}</span>}
+        </div>
+        <div className="product-body">
+          <div className="product-meta">
+            <span>{product.origin || t('card.originFallback')}</span>
+            <span>
+              {unpriced ? t('card.contact')
+                : soldOut ? t('card.outOfStock')
+                : stockLabel(product, t, unit)}
+            </span>
+          </div>
+          <h3>{product.name}</h3>
+          {pointsPerUnit(product) > 0 && (
+            <p className="points-tag">{t('card.points', { n: pointsPerUnit(product), unit: unit(product.unit) })}</p>
+          )}
+          <p className="desc">{product.description || t('card.descFallback')}</p>
+          <div className="product-bottom">
+            <div className="product-price">
+              {unpriced
+                ? <strong className="price-pending">{t('card.noPrice')}</strong>
+                : <strong className={sale > 0 ? 'on-sale' : ''}>{formatVND(product.price)}</strong>}
+              {sale > 0 && <s className="was-price" aria-label={t('card.wasAria', { price: formatVND(product.original_price) })}>{formatVND(product.original_price)}</s>}
+              <span>/ {unit(product.unit)}</span>
+            </div>
+            {quantity > 0 && canBuy ? (
+              // Đã có trong giỏ: bộ đếm − / + ngay trên thẻ, khỏi phải mở giỏ hàng.
+              <div className="card-stepper" role="group" aria-label={t('card.inCart', { n: quantity })}>
+                <button type="button" onClick={() => (quantity <= 1 ? remove(product.id) : setQuantity(product.id, quantity - 1))}
+                        aria-label={t('cart.decrease', { name: product.name })}>−</button>
+                <span aria-live="polite"><b>{quantity}</b><small>{t('card.inCartShort')}</small></span>
+                <button type="button" onClick={() => handleAdd(product)} disabled={quantity >= product.stock}
+                        aria-label={t('cart.increase', { name: product.name })}>+</button>
+              </div>
+            ) : (
+              <button
+                type="button"
+                className="btn btn-primary add-button"
+                disabled={!canBuy}
+                onClick={() => handleAdd(product)}
+                aria-label={
+                  unpriced ? t('card.noPriceAria', { name: product.name })
+                    : soldOut ? t('card.soldOutAria', { name: product.name })
+                    : t('card.addAria', { name: product.name })
+                }
+              >
+                {unpriced ? t('card.notSelling') : soldOut ? t('card.soldOut') : added === product.id ? t('card.added') : t('card.add')}
+              </button>
+            )}
+          </div>
+        </div>
+      </article>
+    );
   };
 
   return (
@@ -232,6 +354,19 @@ export default function Home() {
         </div>
       </section>
 
+      {showHotRow && hotProducts.length > 0 && (
+        <section className="catalog-section hot-row-section" aria-label={hotGroup.name}>
+          <div className="catalog-heading">
+            <h2>🛒 {hotGroup.name} <i className="hot-badge">HOT</i></h2>
+            <button type="button" className="link-button" onClick={() => pickGroup(hotGroup.slug)}>{t('home.seeGroup', { n: hotProducts.length })}</button>
+          </div>
+          <p className="hscroll-hint">{t('home.swipeHint')}</p>
+          <ScrollRow label={hotGroup.name} prevLabel={t('home.scrollPrev')} nextLabel={t('home.scrollNext')}>
+            {hotProducts.map((product, index) => renderCard(product, index, ' hscroll-card'))}
+          </ScrollRow>
+        </section>
+      )}
+
       <section className="catalog-section" aria-busy={loading}>
         <div className="catalog-heading">
           <h2>{heading}</h2>
@@ -255,80 +390,15 @@ export default function Home() {
           </div>
         )}
 
+        {hotLayout && products.length > 0 && (
+          <ScrollRow label={heading} prevLabel={t('home.scrollPrev')} nextLabel={t('home.scrollNext')}>
+            {products.map((product, index) => renderCard(product, index, ' hscroll-card'))}
+          </ScrollRow>
+        )}
         <div className="product-grid">
-          {products.map((product, index) => {
-            const unpriced = product.price <= 0;          // cửa hàng chưa nhập giá
-            const soldOut = product.stock <= 0;
-            const canBuy = !unpriced && !soldOut;
-            const sale = unpriced ? 0 : salePercent(product);
-            const hot = product.upsell_rank != null;
-            const low = canBuy && product.stock <= 10;
-            // Ảnh nhỏ trên điện thoại chỉ giữ MỘT nhãn: hết hàng / chưa có giá > giảm giá > HOT > sắp hết.
-            const badge = !canBuy ? 'stock' : sale > 0 ? 'sale' : hot ? 'hot' : low ? 'stock' : '';
-            const quantity = inCart.get(product.id) || 0;
-            return (
-              <article key={product.id} className={`product-card${quantity > 0 ? ' in-cart' : ''}`}>
-                <div className="product-image">
-                  <ProductImage src={product.image_url || FALLBACK_IMAGE} alt={product.name} first={index === 0} eager={index < 3} />
-                  {sale > 0 && <span className={`sale-tag${badge === 'sale' ? ' badge-main' : ''}`} aria-label={t('card.saleAria', { n: sale })}>−{sale}%</span>}
-                  {hot && <span className={`product-hot${sale > 0 ? ' below' : ''}${badge === 'hot' ? ' badge-main' : ''}`}>HOT</span>}
-                  {unpriced
-                    ? <span className="stock-tag pending badge-main">{t('card.pricePending')}</span>
-                    : soldOut
-                      ? <span className="stock-tag sold-out badge-main">{t('card.soldOut')}</span>
-                      : low && <span className={`stock-tag${badge === 'stock' ? ' badge-main' : ''}`}>{t('card.lowStock')}</span>}
-                </div>
-                <div className="product-body">
-                  <div className="product-meta">
-                    <span>{product.origin || t('card.originFallback')}</span>
-                    <span>
-                      {unpriced ? t('card.contact')
-                        : soldOut ? t('card.outOfStock')
-                        : t('card.left', { n: product.stock, unit: unit(product.unit) })}
-                    </span>
-                  </div>
-                  <h3>{product.name}</h3>
-                  {pointsPerUnit(product) > 0 && (
-                    <p className="points-tag">{t('card.points', { n: pointsPerUnit(product), unit: unit(product.unit) })}</p>
-                  )}
-                  <p className="desc">{product.description || t('card.descFallback')}</p>
-                  <div className="product-bottom">
-                    <div className="product-price">
-                      {unpriced
-                        ? <strong className="price-pending">{t('card.noPrice')}</strong>
-                        : <strong className={sale > 0 ? 'on-sale' : ''}>{formatVND(product.price)}</strong>}
-                      {sale > 0 && <s className="was-price" aria-label={t('card.wasAria', { price: formatVND(product.original_price) })}>{formatVND(product.original_price)}</s>}
-                      <span>/ {unit(product.unit)}</span>
-                    </div>
-                    {quantity > 0 && canBuy ? (
-                      // Đã có trong giỏ: bộ đếm − / + ngay trên thẻ, khỏi phải mở giỏ hàng.
-                      <div className="card-stepper" role="group" aria-label={t('card.inCart', { n: quantity })}>
-                        <button type="button" onClick={() => (quantity <= 1 ? remove(product.id) : setQuantity(product.id, quantity - 1))}
-                                aria-label={t('cart.decrease', { name: product.name })}>−</button>
-                        <span aria-live="polite"><b>{quantity}</b><small>{t('card.inCartShort')}</small></span>
-                        <button type="button" onClick={() => handleAdd(product)} disabled={quantity >= product.stock}
-                                aria-label={t('cart.increase', { name: product.name })}>+</button>
-                      </div>
-                    ) : (
-                      <button
-                        type="button"
-                        className="btn btn-primary add-button"
-                        disabled={!canBuy}
-                        onClick={() => handleAdd(product)}
-                        aria-label={
-                          unpriced ? t('card.noPriceAria', { name: product.name })
-                            : soldOut ? t('card.soldOutAria', { name: product.name })
-                            : t('card.addAria', { name: product.name })
-                        }
-                      >
-                        {unpriced ? t('card.notSelling') : soldOut ? t('card.soldOut') : added === product.id ? t('card.added') : t('card.add')}
-                      </button>
-                    )}
-                  </div>
-                </div>
-              </article>
-            );
-          })}
+          {hotLayout
+            ? null
+            : products.map((product, index) => renderCard(product, index))}
         </div>
       </section>
 

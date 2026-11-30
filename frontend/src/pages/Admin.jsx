@@ -12,7 +12,6 @@ import { api, salePercent, PRODUCT_CATEGORIES, formatDateTime, formatVND, points
 import { useAuth } from '../context/AuthContext.jsx';
 const RevenueReport = lazy(() => import('../components/RevenueReport.jsx'));
 const CustomerManager = lazy(() => import('../components/CustomerManager.jsx'));
-const StockReceive = lazy(() => import('../components/StockReceive.jsx'));
 const ActivityLog = lazy(() => import('../components/ActivityLog.jsx'));
 const AboutManager = lazy(() => import('../components/AboutManager.jsx'));
 const DiscountCodeManager = lazy(() => import('../components/DiscountCodeManager.jsx'));
@@ -38,6 +37,20 @@ import PageLoadBoundary from '../components/PageLoadBoundary.jsx';
  * Cảnh báo khi khối lượng nhập lệch với số kg ghi trong tên hoặc đơn vị (ví dụ tên "25KG" mà
  * khối lượng 50). Khối lượng sai làm sai quà khuyến mãi và mốc giảm giá tại quầy.
  */
+/**
+ * Tồn của một sản phẩm ở hai nơi, quy ra kg (30/11/2026). Ô tồn ở trang Sản phẩm chỉ để XEM — số lấy từ trang Kho
+ * hàng (nhập kho, điều chuyển, kiểm kê, bán hàng đều đi qua nhật ký kho).
+ */
+function stockParts(product) {
+  const weight = Number(product?.weight_kg) || 0;
+  const nc = Number(product?.stock) || 0;
+  const bs = Number(product?.stock_bs) || 0;
+  const show = (n) => (weight > 0
+    ? `${(Math.round(n * weight * 10) / 10).toLocaleString('vi-VN')} kg`
+    : `${n.toLocaleString('vi-VN', { maximumFractionDigits: 3 })} ${product?.unit || ''}`.trim());
+  return { nc: show(nc), bs: show(bs), total: show(nc + bs), totalUnits: nc + bs };
+}
+
 function weightMismatch(form) {
   const weight = Number(String(form.weight_kg).replace(',', '.'));
   if (!(weight > 0)) return '';
@@ -112,7 +125,6 @@ export default function Admin() {
   const [editingId, setEditingId] = useState(null);
   const [formErrors, setFormErrors] = useState({});
   const [showForm, setShowForm] = useState(false);
-  const [receiving, setReceiving] = useState(null);   // loại gạo đang nhập kho
   const [loading, setLoading] = useState(true);
   // Hàng nút lọc chỉ có sau khi tải xong và ở mục Đơn hàng, nên canh lại khi các trạng thái này đổi.
   const filterRef = useScrollTabs(`${filter}|${tab}|${loading}`);
@@ -325,16 +337,13 @@ export default function Admin() {
     setShowForm(false);
   };
 
-  // Tồn (Cửa hàng Nguyễn Cao) của sản phẩm đang sửa, để biết ô tồn có bị đổi hay không.
-  // Ô tồn kho ở trang Sản phẩm là tồn Kho Bồ Sơn — kho bán online, số khách thấy trên web (18/11/2026).
-  const stockOriginal = editingId ? webStock(products.find((p) => p.id === editingId)) : null;
-  const stockUnchanged = editingId != null && form.stock !== '' && Number(form.stock) === stockOriginal;
+  // 30/11/2026: ô tồn ở trang Sản phẩm chỉ để xem (Cửa hàng Nguyễn Cao + Kho Bồ Sơn), sửa tồn ở trang Kho hàng.
+  const editingProduct = editingId ? products.find((p) => p.id === editingId) : null;
 
   /** Kiểm tra ngay tại trình duyệt; máy chủ vẫn kiểm tra lại lần nữa. */
   const validateProduct = () => {
     const errors = {};
     const price = Number(form.price);
-    const stock = form.stock === '' ? 0 : Number(form.stock);
 
     if (form.name.trim().length < 2) errors.name = 'Nhập tên loại gạo.';
     if (!Number.isFinite(price) || !Number.isInteger(price) || price <= 0) {
@@ -345,10 +354,6 @@ export default function Admin() {
       errors.original_price = 'Giá gốc phải là số nguyên, đơn vị đồng.';
     } else if (original > 0 && original <= Number(form.price)) {
       errors.original_price = 'Giá gốc phải cao hơn giá bán. Để trống nếu không giảm giá.';
-    }
-    // Không đổi ô tồn thì không kiểm tra (bán tại quầy có thể làm tồn âm, sửa ở trang Kho hàng).
-    if (!stockUnchanged && (!Number.isFinite(stock) || !Number.isInteger(stock) || stock < 0)) {
-      errors.stock = 'Tồn kho phải là số nguyên từ 0 trở lên.';
     }
     if (form.points_custom) {
       const points = Number(form.points_per_unit);
@@ -377,7 +382,7 @@ export default function Admin() {
     setFormErrors({});
     setBusyId(editingId || 'new-product');
     try {
-      const { points_custom: pointsCustom, ...fields } = form;
+      const { points_custom: pointsCustom, stock: _stock, ...fields } = form;   // tồn không gửi lên: sửa ở trang Kho hàng
       const payload = {
         ...fields,
         points_per_unit: pointsCustom ? Number(form.points_per_unit) : null,
@@ -385,10 +390,7 @@ export default function Admin() {
         price: Number(form.price),
         cost_price: form.cost_price === '' ? 0 : Number(form.cost_price),
         original_price: form.original_price === '' ? 0 : Number(form.original_price),
-        stock: form.stock === '' ? 0 : Number(form.stock),
       };
-      // Sửa sản phẩm mà không đụng ô tồn thì không gửi tồn lên, để không ghi nhầm vào nhật ký kho.
-      if (stockUnchanged) delete payload.stock;
       if (editingId) {
         await api.adminUpdateProduct(editingId, payload);
         notify('Đã lưu thay đổi sản phẩm.');
@@ -512,13 +514,14 @@ export default function Admin() {
       <div className="inventory">
         <span>Còn (cửa hàng + kho)</span>
         <strong className={product.is_active && webStock(product) <= 10 ? 'low-stock' : ''}>
-          {webStock(product).toLocaleString('vi-VN', { maximumFractionDigits: 3 })} {product.unit}
+          {stockParts(product).total}
           {product.is_active && webStock(product) <= 0 && ' · đã hết'}
         </strong>
+        <small>Nguyễn Cao {stockParts(product).nc} · Bồ Sơn {stockParts(product).bs}</small>
       </div>
       <span className={`visibility ${product.is_active ? 'shown' : ''}`}>{product.is_active ? 'Đang bán' : 'Đang ẩn'}</span>
       <div className="product-actions">
-        <button className="btn btn-primary" onClick={() => setReceiving(product)}>Nhập kho</button>
+        {INVENTORY_PERMS.some((p) => can(p)) && <Link to="/quan-tri/kho" className="btn btn-secondary">📦 Kho hàng</Link>}
         <button className="btn btn-secondary" onClick={() => editProduct(product)}>Sửa</button>
         {product.is_active
           ? <button className="btn btn-danger-ghost" disabled={busyId === product.id} onClick={() => hideProduct(product)}>Ẩn</button>
@@ -617,7 +620,7 @@ export default function Admin() {
                 <div>
                   <p className="eyebrow dark"><span></span>{tab === 'orders' ? 'Công việc hôm nay' : 'Quản lý gian hàng'}</p>
                   <h1>{tab === 'orders' ? 'Đơn hàng' : 'Sản phẩm'}</h1>
-                  <p>{tab === 'orders' ? 'Xem đơn mới và cập nhật từng bước giao hàng.' : 'Thêm loại gạo, sửa giá hoặc cập nhật số lượng còn lại.'}</p>
+                  <p>{tab === 'orders' ? 'Xem đơn mới và cập nhật từng bước giao hàng.' : 'Thêm loại gạo, sửa giá và thông tin. Số lượng còn lại chỉ xem ở đây — nhập, điều chuyển, kiểm kê ở trang Kho hàng.'}</p>
                 </div>
                 {tab === 'products' && (
                   <button className="btn btn-primary btn-large" onClick={() => { setEditingId(null); setForm(EMPTY); setShowForm(true); }}>
@@ -686,7 +689,7 @@ export default function Admin() {
                   <strong>{stats.missingPrice} loại gạo chưa có giá bán.</strong>{' '}
                   Khách nhìn thấy sản phẩm nhưng chưa đặt mua được.{' '}
                   <button type="button" className="link-button" onClick={() => setTab('products')}>
-                    Nhập giá và tồn kho ngay
+                    Nhập giá ngay
                   </button>
                 </div>
               )}
@@ -1026,12 +1029,18 @@ export default function Admin() {
                                 ? <small className="err" role="alert">{weightMismatch(form)}</small>
                                 : <small className="field-help">Dùng để tính mốc 50kg giảm giá tại quầy và quà khuyến mãi theo kg.</small>}
                           </label>
-                          <label>Số lượng còn lại
-                            <input className="input" type="number" name="stock" value={form.stock} onChange={onChange} min={stockUnchanged ? undefined : 0} step="any" inputMode="numeric" aria-invalid={!!formErrors.stock} />
-                            {formErrors.stock
-                              ? <small className="err">{formErrors.stock}</small>
-                              : null}
-                          </label>
+                          {/* Số lượng còn lại: chỉ xem, liên kết số liệu từ Kho hàng (30/11/2026). */}
+                          <div className="stock-readonly" aria-label="Số lượng còn lại (chỉ xem)">
+                            <span className="stock-readonly-title">Số lượng còn lại <small>(chỉ xem)</small></span>
+                            {editingProduct ? (
+                              <>
+                                <p><span>Cửa hàng Nguyễn Cao</span><b>{stockParts(editingProduct).nc}</b></p>
+                                <p><span>Kho Bồ Sơn</span><b>{stockParts(editingProduct).bs}</b></p>
+                                <p className="total"><span>Tổng</span><b>{stockParts(editingProduct).total}</b></p>
+                              </>
+                            ) : <p className="muted">Hàng mới: tồn 0.</p>}
+                            <small className="field-help">Số lấy từ trang Kho hàng. Nhập hàng, điều chuyển, kiểm kê ở <Link to="/quan-tri/kho">Kho hàng</Link>.</small>
+                          </div>
                         </div>
                         {groups.length > 0 && (
                           <fieldset className="points-settings group-settings">
@@ -1095,18 +1104,6 @@ export default function Admin() {
                     </div>
                   )}
 
-                  {receiving && (
-                    <StockReceive
-                      product={receiving}
-                      onClose={() => setReceiving(null)}
-                      onDone={(updated, text) => {
-                        setReceiving(null);
-                        notify(text);
-                        setProducts((cur) => cur.map((p) => (p.id === updated.id ? updated : p)));
-                        reload();
-                      }}
-                    />
-                  )}
 
                   {products.length === 0 && (
                     <div className="admin-empty">
@@ -1131,6 +1128,7 @@ export default function Admin() {
   );
 }
 
+const INVENTORY_PERMS = ['inventory.view', 'inventory.receive', 'inventory.transfer', 'inventory.count'];
 const WH_NAME = { KH_BS: 'Kho Bồ Sơn', KH_NC: 'Cửa hàng Nguyễn Cao' };
 const fmtKg = (v) => String(v).replace('.', ',');
 /**

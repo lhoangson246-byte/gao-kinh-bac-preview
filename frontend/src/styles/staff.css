@@ -707,3 +707,10 @@ tr.ws-open td { background: var(--green-100); }
 .price-rules th, .price-rules td { padding: 4px 10px; border: 1px solid #e3dccb; text-align: left; }
 .price-rules th { background: #efe7d4; font-weight: 750; }
 @media print { .price-print-rules { width: auto !important; margin-top: 8pt; } .price-print-table th small { font-weight: 400; font-size: 8.5pt; } }
+/* Ô "Số lượng còn lại" chỉ xem, lấy từ Kho hàng (30/11/2026) */
+.stock-readonly { display: grid; gap: 3px; align-content: start; padding: 8px 12px; border: 1px dashed var(--border); border-radius: 10px; background: #f7f4ec; font-size: .9rem; }
+.stock-readonly-title { font-weight: 750; }
+.stock-readonly-title small { color: var(--muted); font-weight: 600; }
+.stock-readonly p { display: flex; justify-content: space-between; gap: 10px; margin: 0; }
+.stock-readonly p.total { padding-top: 3px; border-top: 1px solid var(--border); font-weight: 800; }
+.admin-product .inventory small, .inventory small { display: block; color: var(--muted); font-size: .74rem; }

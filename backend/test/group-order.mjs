@@ -40,7 +40,7 @@ try {
   check('Gửi một phần danh sách: phần còn lại xếp sau theo thứ tự cũ', (await order([a, d])).status === 200 && JSON.stringify(await members()) === JSON.stringify([a, d, c, b]), JSON.stringify(await members()));
 
   // Hết hàng vẫn xuống cuối trên trang chủ.
-  await call(`/admin/products/${a}`, { method: 'PUT', token: owner, body: { stock: 0 } });
+  for (const warehouse of ['KH_BS', 'KH_NC']) await call('/admin/inventory/count', { method: 'POST', token: owner, body: { warehouse, kind: 'count', items: [{ product_id: a, counted: 0 }] } });
   check('Trang chủ: hàng hết vẫn xuống cuối', JSON.stringify(await storefront()) === JSON.stringify([d, c, b, a]), JSON.stringify(await storefront()));
 
   /* Dữ liệu sai và quyền */

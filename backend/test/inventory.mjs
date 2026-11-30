@@ -192,12 +192,16 @@ try {
   check('Bồ Sơn về 0: khách trên web thấy hết hàng (0)', zeroBs.status === 200 && (await call(`/products/${webp.id}`)).data.product.stock === 0);
 
   /* ---------- Sửa tồn ở trang Sản phẩm, nhập kho nhanh, mã sản phẩm ---------- */
-  // 24/11/2026: ô "Số lượng còn lại" là TỔNG cửa hàng + kho; phần chênh lệch ghi vào kho trừ đơn web (Bồ Sơn).
+  // 30/11/2026: ô "Số lượng còn lại" ở trang Sản phẩm chỉ để xem — sửa tồn qua trang Sản phẩm bị từ chối.
   const beforeEdit = await row(gao.id);
-  await call(`/admin/products/${gao.id}`, { method: 'PUT', token: owner, body: { stock: beforeEdit.total - 10, price: 455000 } });
+  const ledBefore = await ledgerSum(gao.id, 'KH_BS');
+  const stockEdit = await call(`/admin/products/${gao.id}`, { method: 'PUT', token: owner, body: { stock: beforeEdit.total - 10, price: 455000 } });
   led = await ledgerSum(gao.id, 'KH_BS');
-  check('Sửa ô tồn kho (tổng) ở trang Sản phẩm: bớt 10 ở Bồ Sơn, ghi nhật ký kho (−10)', (await row(gao.id)).stock_bs === 390 && (await row(gao.id)).stock_nc === 201
-    && led.last.kind === 'edit' && led.last.quantity === -10, short(led.last));
+  check('Sửa tồn ở trang Sản phẩm bị từ chối (400), tồn và giá giữ nguyên, không ghi nhật ký kho', stockEdit.status === 400 && /Kho hàng/.test(stockEdit.data.message)
+    && (await row(gao.id)).stock_bs === beforeEdit.stock_bs && led.last?.id === ledBefore.last?.id, short(stockEdit.data));
+  await inv('/count', { method: 'POST', body: { warehouse: 'KH_BS', kind: 'count', items: [{ product_id: gao.id, counted: beforeEdit.stock_bs - 10 }] } });
+  led = await ledgerSum(gao.id, 'KH_BS');
+  check('Bớt tồn bằng kiểm kê ở trang Kho: Bồ Sơn 390, ghi nhật ký kho', (await row(gao.id)).stock_bs === 390 && (await row(gao.id)).stock_nc === 201, short(led.last));
   await call(`/admin/products/${gao.id}`, { method: 'PUT', token: owner, body: { price: 456000 } });
   check('Sửa giá không đụng tới tồn và không ghi nhật ký kho', (await row(gao.id)).stock_bs === 390 && (await ledgerSum(gao.id, 'KH_BS')).last.id === led.last.id);
   await call(`/admin/products/${gao.id}/stock`, { method: 'POST', token: owner, body: { quantity: 10 } });

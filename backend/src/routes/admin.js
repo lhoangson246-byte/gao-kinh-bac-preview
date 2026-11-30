@@ -1040,6 +1040,11 @@ router.put('/products/:id', (req, res, next) => {
     const before = db.prepare('SELECT * FROM products WHERE id = ?').get(productId);
     if (!before) throw new HttpError(404, 'Không tìm thấy loại gạo.');
     const data = readProductInput(req.body, { partial: true });
+    // 30/11/2026: tồn kho KHÔNG sửa ở trang Sản phẩm nữa — chỉ xem; mọi thay đổi tồn đi qua trang Kho hàng
+    // (nhập kho, điều chuyển, kiểm kê) để có nhật ký kho.
+    if (data.stock !== undefined) {
+      throw new HttpError(400, 'Tồn kho chỉ sửa ở trang Kho hàng (nhập kho, điều chuyển, kiểm kê).', { stock: 'Sửa tồn ở trang Kho hàng.' });
+    }
     const fields = Object.keys(data);
     const groupIds = Array.isArray(req.body?.group_ids) ? req.body.group_ids : null;
     if (!fields.length && !groupIds) throw new HttpError(400, 'Không có thông tin nào để cập nhật.');
@@ -1047,16 +1052,7 @@ router.put('/products/:id', (req, res, next) => {
     assertSkuFree(data.sku, productId);
 
     db.transaction(() => {
-      // Ô "Số lượng còn lại" ở trang Sản phẩm là TỔNG cửa hàng + kho (24/11/2026); số chênh lệch ghi vào kho
-      // trừ đơn web của sản phẩm (mặc định Bồ Sơn), đi qua nhật ký kho để ai sửa, sửa bao nhiêu đều để lại dấu.
-      if (data.stock !== undefined) {
-        const online = onlineWarehouseOf(before);
-        const current = (before.stock || 0) + (before.stock_bs || 0);
-        if (data.stock !== current) {
-          moveStock({ productId, warehouse: online, delta: data.stock - current, kind: 'edit', actor: req.user, strict: false });
-        }
-      }
-      const columns = fields.filter((f) => f !== 'stock');
+      const columns = fields;
       if (columns.length) {
         db.prepare(`UPDATE products SET ${columns.map((f) => `${f} = ?`).join(', ')} WHERE id = ?`)
           .run(...columns.map((f) => data[f]), productId);

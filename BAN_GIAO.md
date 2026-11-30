@@ -1969,6 +1969,14 @@ Kiểm thử: `npm --prefix backend run test:attendance` (27), `test:profiles` (
 - Trang Bảng giá: bảng "Mức giá — Điều kiện (kg/tháng)" ở thẻ Bảng giá và thẻ Khách buôn & bậc (in kèm bảng điều kiện); thẻ Khách buôn & bậc chỉ còn ô chọn "Giá lẻ (chưa xếp bậc)" / "Buôn bậc N · điều kiện". Form tạo đơn: "Chưa xếp bậc buôn — tính giá lẻ" khi khách chưa được xếp.
 - Kiểm thử: `test/prices.mjs` 34/34 (mua 1.000 kg vẫn không tự lên bậc; kế toán xếp bậc 1 → 2 → 3 → bỏ bậc, giá đơn đổi theo; nhật ký "Giá lẻ → Buôn bậc 1").
 
+## 30/11/2026 (khuya) — Trang chủ 4 sản phẩm/hàng, hàng "Đi chợ hộ" lướt ngang, tồn theo kg; tồn ở trang Sản phẩm chỉ xem
+
+- **Trang chủ (khách):** máy tính (> 980px) hiện **4 sản phẩm một hàng** (thẻ gọn hơn một chút); máy tính bảng 3, điện thoại 2 như cũ.
+- **Hàng "Đi chợ hộ":** nhóm nhận theo tên (bỏ dấu, chứa "di cho ho", như nhãn HOT). Ở "Tất cả mặt hàng" (không tìm kiếm / lọc) có một hàng **lướt ngang** các sản phẩm của nhóm ngay trên lưới, nút ‹ › trên máy tính, vuốt ngang trên điện thoại (scroll-snap), link "Xem cả N sản phẩm". Bấm chip nhóm Đi chợ hộ thì cả nhóm cũng xếp ngang. `Home.jsx`: `ScrollRow`, `renderCard` dùng chung cho lưới và hàng ngang. Chữ mới có đủ vi/en/zh (`home.swipeHint`, `home.seeGroup`, `home.scrollPrev/Next`).
+- **Tồn trên thẻ sản phẩm quy ra kg:** "Còn 480 kg" thay cho "Còn 96 túi 5kg" (`card.leftKg`; hàng không có khối lượng vẫn hiện theo đơn vị). Giỏ hàng vẫn đếm theo túi/bao.
+- **Trang Sản phẩm (quản trị):** ô "Số lượng còn lại" thành **chỉ xem** — Cửa hàng Nguyễn Cao / Kho Bồ Sơn / Tổng (kg), số lấy từ Kho hàng, link sang Kho hàng. Dòng sản phẩm ghi tổng kg và "Nguyễn Cao … · Bồ Sơn …". Bỏ nút "Nhập kho" nhanh ở trang Sản phẩm (thay bằng nút "📦 Kho hàng"; component `StockReceive.jsx` không còn dùng).
+- **Máy chủ:** `PUT /api/admin/products/:id` gửi `stock` → 400 "Tồn kho chỉ sửa ở trang Kho hàng" (mọi thay đổi tồn đi qua nhập kho / điều chuyển / kiểm kê, có nhật ký kho). Tạo sản phẩm (`POST`) vẫn nhận tồn ban đầu qua API (form không gửi). Test `inventory.mjs` (84/84) và `group-order.mjs` cập nhật theo.
+
 ## Tự kiểm tra an toàn
 
 Có hai nhóm việc: nhóm máy kiểm tra hộ được, và nhóm chỉ chủ cửa hàng kiểm tra được.

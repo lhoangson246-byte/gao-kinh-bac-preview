@@ -132,3 +132,35 @@
 .shop-notice.holiday { background: #8e1f16; color: #fff; }
 .shop-notice.maintenance { background: #fff3d6; color: #6b4a0c; border-bottom: 1px solid #ecd9a8; }
 @media (max-width: 560px) { .shop-notice { justify-content: flex-start; padding: 8px 12px; font-size: .84rem; text-align: left; } }
+
+/* 30/11/2026: bốn sản phẩm một hàng trên máy tính; hàng "Đi chợ hộ" lướt ngang (cuộn ngang, bắt khung từng thẻ). */
+@media (min-width: 981px) {
+  .product-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 18px; }
+  .product-grid .product-image { height: 190px; }
+  .product-grid .product-body { padding: 16px; }
+  .product-grid .product-body h3 { font-size: 1.18rem; }
+}
+.hot-row-section { margin-bottom: 8px; }
+.hot-row-section .catalog-heading h2 { display: flex; align-items: center; gap: 8px; }
+.hot-row-section .hot-badge { position: static; font-style: normal; }
+.hscroll-hint { margin: -4px 0 10px; color: var(--muted); font-size: .84rem; }
+.hscroll { position: relative; }
+.hscroll-row { display: grid; grid-auto-flow: column; grid-auto-columns: calc((100% - 3 * 18px) / 4); gap: 18px; overflow-x: auto; overscroll-behavior-x: contain;
+  scroll-snap-type: x mandatory; scroll-padding: 0 2px; padding: 4px 2px 14px; scrollbar-width: thin; -webkit-overflow-scrolling: touch; }
+.hscroll-row > .product-card { scroll-snap-align: start; }
+.hscroll-row .product-image { height: 180px; }
+.hscroll-row .product-body { padding: 14px; }
+.hscroll-row .product-body h3 { font-size: 1.1rem; }
+.hscroll-row .desc { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; min-height: 0; }
+.hscroll-nav { position: absolute; top: 40%; z-index: 3; display: grid; place-items: center; width: 40px; height: 40px; border: 1px solid var(--border); border-radius: 50%;
+  background: rgba(255, 255, 255, .95); color: var(--green-900); font-size: 1.6rem; line-height: 1; box-shadow: 0 4px 14px rgba(0, 0, 0, .15); cursor: pointer; }
+.hscroll-nav.prev { left: -14px; }
+.hscroll-nav.next { right: -14px; }
+.hscroll-nav:disabled { opacity: 0; pointer-events: none; }
+@media (max-width: 980px) { .hscroll-row { grid-auto-columns: calc((100% - 2 * 14px) / 3); gap: 14px; } }
+@media (max-width: 780px) {
+  .hscroll-row { grid-auto-columns: 46%; gap: 10px; }
+  .hscroll-nav { display: none; }
+}
+@media (max-width: 480px) { .hscroll-row { grid-auto-columns: 62%; } }
+@media (prefers-reduced-motion: reduce) { .hscroll-row { scroll-behavior: auto; } }
