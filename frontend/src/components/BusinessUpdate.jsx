@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { scriptWithSecret } from '../attendanceSheetScript.js';
 import { api } from '../api';
 import ImagePicker from './ImagePicker.jsx';
 import { invoiceHeader, loadShopSettings } from '../shopInfo.js';
@@ -37,6 +38,8 @@ export default function BusinessUpdate() {
   const [qr, setQr] = useState('');
   const [notices, setNotices] = useState([]);
   const [mapsKey, setMapsKey] = useState('');   // khoá Google Maps cho Bản đồ điều phối (21/11/2026)
+  const [sheetsUrl, setSheetsUrl] = useState('');   // Google Sheet chấm công (01/12/2026)
+  const [copied, setCopied] = useState(false);
   const [errors, setErrors] = useState({});
   const [message, setMessage] = useState('');
   const [busy, setBusy] = useState('');
@@ -46,6 +49,7 @@ export default function BusinessUpdate() {
     setInvoice(d.invoice);
     setQr(d.bank_qr_url || '');
     setMapsKey(d.maps_api_key || '');
+    setSheetsUrl(d.sheets?.url || '');
     setNotices(d.notices.map((n) => ({ ...blank(n.kind), ...n, reopen: n.reopen || '', show_from: n.show_from || '' })));
   };
   useEffect(() => { api.adminBusiness().then(apply).catch((err) => setErrors({ form: err.message })); }, []);
@@ -58,12 +62,16 @@ export default function BusinessUpdate() {
       const body = part === 'invoice'
         ? { invoice, bank_qr_url: qr || null }
         : part === 'maps' ? { maps_api_key: mapsKey.trim() }
+          : part === 'sheets' ? { sheets_url: sheetsUrl.trim() }
+            : part === 'sheets-secret' ? { sheets_new_secret: true }
           : { notices: notices.map((n) => ({ ...n, reopen: n.kind === 'holiday' && n.reopen ? n.reopen : null, show_from: n.show_from || null })) };
       const result = await api.adminSaveBusiness(body);
       apply(result);
       loadShopSettings({ fresh: true });
       setMessage(part === 'invoice' ? 'Đã lưu thông tin hoá đơn. Hoá đơn in và khung chuyển khoản dùng thông tin mới ngay.'
         : part === 'maps' ? (mapsKey.trim() ? 'Đã lưu khoá Google Maps. Mở lại trang Đơn hàng (tải lại trang) để thấy bản đồ đường phố thật.' : 'Đã bỏ khoá Google Maps: bản đồ điều phối dùng bản đồ mô phỏng.')
+          : part === 'sheets' ? (sheetsUrl.trim() ? 'Đã nối Google Sheet. Vào trang Chấm công bấm "Đồng bộ Google Sheet" để gửi thử.' : 'Đã ngắt Google Sheet: chấm công không gửi đi nữa.')
+            : part === 'sheets-secret' ? 'Đã tạo mã bí mật mới — chép lại đoạn script (có mã mới) dán đè vào Apps Script rồi Triển khai lại.'
           : 'Đã lưu thông báo. Trang khách cập nhật trong khoảng 30 giây.');
     } catch (err) {
       setErrors({ [part]: err.message, ...(err.errors || {}) });
@@ -174,6 +182,48 @@ export default function BusinessUpdate() {
         <div className="form-actions">
           <button type="button" className="btn btn-primary" disabled={!!busy} onClick={() => save('maps')}>{busy === 'maps' ? 'Đang lưu…' : 'Lưu khoá Google Maps'}</button>
           {data.maps_api_key && <button type="button" className="btn btn-secondary" disabled={!!busy} onClick={() => { setMapsKey(''); }}>Xoá khoá (bấm Lưu để áp dụng)</button>}
+        </div>
+      </section>
+
+      <section className="form-card flat">
+        <h2>Google Sheet chấm công (tự cập nhật, tự tính công lương)</h2>
+        <p className="field-help">
+          Mỗi lần quản lý chấm công, web tự gửi cả bảng công của tháng sang file Google Sheet của cửa hàng: trang tính <b>"Chấm công MM-YYYY"</b>
+          (và <b>"Chấm công tháng này"</b> — tên cố định để công thức lương ở trang khác tham chiếu). Cột <b>Công tính lương</b>: làm <b>trên 27 công</b> một tháng thì
+          phần vượt tính <b>×1,5</b> (vd. 29 công → 27 + 2 × 1,5 = 30). Chỉ gửi tên, chức vụ và số công.
+        </p>
+        <ol className="sheets-steps">
+          <li>Mở file Google Sheet → <b>Tiện ích mở rộng → Apps Script</b>, xoá hết, dán đoạn dưới đây (bấm <b>Chép đoạn script</b>) → Lưu.</li>
+          <li><b>Triển khai → Tùy chọn triển khai mới → Ứng dụng web</b>; Thực thi với tư cách: <b>Tôi</b>; Người có quyền truy cập: <b>Bất kỳ ai</b> → Triển khai → cho phép quyền.</li>
+          <li>Chép <b>URL ứng dụng web</b> (kết thúc bằng <code>/exec</code>) dán vào ô dưới → <b>Lưu</b>. Sang trang Chấm công bấm <b>Đồng bộ Google Sheet</b> để gửi thử.</li>
+        </ol>
+        {data.sheets?.secret ? (
+          <>
+            <textarea className="input sheets-script" readOnly rows={8} value={scriptWithSecret(data.sheets.secret)} aria-label="Đoạn Apps Script để dán vào Google Sheet" />
+            <div className="form-actions">
+              <button type="button" className="btn btn-secondary" onClick={() => { navigator.clipboard?.writeText(scriptWithSecret(data.sheets.secret)).then(() => { setCopied(true); setTimeout(() => setCopied(false), 2500); }).catch(() => {}); }}>
+                {copied ? '✓ Đã chép' : '📋 Chép đoạn script'}
+              </button>
+              <button type="button" className="btn btn-ghost" disabled={!!busy} onClick={() => { if (window.confirm('Tạo mã bí mật mới? Phải dán lại script (có mã mới) vào Apps Script và Triển khai lại, nếu không Sheet sẽ từ chối dữ liệu.')) save('sheets-secret'); }}>Tạo mã bí mật mới</button>
+            </div>
+          </>
+        ) : (
+          <div className="form-actions">
+            <button type="button" className="btn btn-primary" disabled={!!busy} onClick={() => save('sheets-secret')}>{busy === 'sheets-secret' ? 'Đang tạo…' : 'Tạo đoạn script (kèm mã bí mật)'}</button>
+          </div>
+        )}
+        <label className="business-maps-key">URL ứng dụng web (https://script.google.com/macros/s/…/exec)
+          <input className="input" value={sheetsUrl} maxLength={300} placeholder="https://script.google.com/macros/s/…/exec" autoComplete="off" spellCheck={false}
+                 onChange={(e) => setSheetsUrl(e.target.value)} aria-invalid={!!errors.sheets_url} />
+          {errors.sheets_url && <small className="err">{errors.sheets_url}</small>}
+        </label>
+        {data.sheets?.last && (
+          <p className={`field-help ${data.sheets.last.ok ? '' : 'err'}`}>Lần gửi gần nhất: {new Date(data.sheets.last.at).toLocaleString('vi-VN')} · {data.sheets.last.ok ? '✓ ' : '⚠️ '}{data.sheets.last.message}</p>
+        )}
+        {(errors.sheets || errors['sheets-secret']) && !errors.sheets_url && <p className="alert error" role="alert">{errors.sheets || errors['sheets-secret']}</p>}
+        <div className="form-actions">
+          <button type="button" className="btn btn-primary" disabled={!!busy} onClick={() => save('sheets')}>{busy === 'sheets' ? 'Đang lưu…' : 'Lưu'}</button>
+          {data.sheets?.url && <button type="button" className="btn btn-secondary" disabled={!!busy} onClick={() => setSheetsUrl('')}>Ngắt Google Sheet (bấm Lưu để áp dụng)</button>}
         </div>
       </section>
     </div>

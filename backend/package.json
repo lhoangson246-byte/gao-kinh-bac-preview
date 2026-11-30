@@ -40,6 +40,7 @@
     "test:routes": "node test/routes.mjs",
     "test:geocode": "node test/geocode.mjs",
     "test:prices": "node test/prices.mjs",
+    "test:sheets": "node test/sheets.mjs",
     "check:live": "node test/live-security.mjs"
   },
   "dependencies": {

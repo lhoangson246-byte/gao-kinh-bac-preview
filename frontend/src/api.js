@@ -193,6 +193,7 @@ export const api = {
   attendanceMonth: (month) => request(`/attendance/month?month=${encodeURIComponent(month)}`, { auth: true }),
   /** Quản lý tích công: { user_ids, work_date, units: 1 | 0.5 | 0 | null, note?, only_empty? }. */
   attendanceMark: (payload) => request('/attendance/mark', { method: 'PUT', body: payload, auth: true }),
+  attendanceSync: (month) => request('/attendance/sync', { method: 'POST', body: { month }, auth: true }),
   /** Hồ sơ khách tự lưu theo số điện thoại. */
   customerProfileLookup: (phone, signal) => request(`/admin/customer-profiles/lookup?${new URLSearchParams({ phone })}`, { auth: true, signal }),
   customerProfiles: ({ q = '', offset = 0 } = {}) => request(`/admin/customer-profiles?${new URLSearchParams({ ...(q ? { q } : {}), ...(offset ? { offset } : {}) })}`, { auth: true }),

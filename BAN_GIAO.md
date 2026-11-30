@@ -1988,6 +1988,18 @@ Kiểm thử: `npm --prefix backend run test:attendance` (27), `test:profiles` (
 - **Quyền Kiểm kê** = quyền `inventory.count` (kiểm tra ở máy chủ, nút ẩn khi không có quyền). Không mẫu quyền nào có sẵn quyền này. Chủ cửa hàng chỉ tick cho Nguyễn Thị Dung; kế toán không tick.
 - Migration `schema:2026-12-01-v1` (2 cột order_items). Test: inventory 86/86, returns 34/34, retail 111/111 (test tự kiểm kê cho cửa hàng đủ hàng trước khi bán), manage/promo cập nhật, isolated 281/281.
 
+## 01/12/2026 (chiều) — Phiếu nhập chỉ kg, sửa tồn âm cũ, Chấm công → Google Sheet (trên 27 công ×1,5)
+
+- **Phiếu nhập kho chỉ nhập theo kg** (bỏ nút Bao / túi); hàng không có khối lượng (trứng, miến…) nhập theo đơn vị của nó, nhãn ô ghi rõ "(kg)" / "(khay)". Kiểm kê vẫn có nút chọn, mặc định kg.
+- **Sửa tồn âm cũ khi nâng cấp** (`migrate.js`, `schema:2026-12-01-v2`, chạy lại vô hại): nơi âm mà nơi kia còn hàng thì lấy bù từ nơi kia (vd. Trứng gà: cửa hàng 100, Bồ Sơn −100 → 0 / 0), không còn gì để bù thì đưa về 0. Mỗi bước ghi nhật ký kho loại mới `fix_negative` "Sửa tồn âm cũ", người làm "Hệ thống". Nhận lệnh lấy hàng của đơn cũ chỉ bù phần Bồ Sơn còn đang âm.
+- **Chấm công → Google Sheet** (`backend/src/sheets-sync.js`, `frontend/src/attendanceSheetScript.js`):
+  - Nối bằng Google Apps Script dán vào chính file Sheet (không cần Google Cloud). Quản trị → CẬP NHẬT → "Google Sheet chấm công": bấm "Tạo đoạn script" (mã bí mật `app_settings.sheets_secret`), chép script dán vào Tiện ích mở rộng → Apps Script → Triển khai "Ứng dụng web" (Tôi / Bất kỳ ai) → dán URL `https://script.google.com/macros/s/…/exec` (`sheets_url`, máy chủ chỉ nhận đúng dạng này). "Tạo mã bí mật mới" thì phải dán lại script.
+  - Mỗi lần chấm công có thay đổi (PUT `/api/attendance/mark`) và khi bấm "🔄 Đồng bộ Google Sheet" (POST `/api/attendance/sync {month}`, quyền attendance.manage), máy chủ gửi cả bảng công tháng đó (tên, chức vụ, công từng ngày, tổng, công tính lương; không gửi SĐT). Script ghi trang tính "Chấm công MM-YYYY" và, nếu là tháng hiện tại, "Chấm công tháng này" (tên cố định để công thức lương tham chiếu). Cột Tổng công = SUM, Công tính lương = IF(tổng<=27; tổng; 27+(tổng−27)×1,5).
+  - Sheet lỗi / không trả lời (8 giây) thì công vẫn lưu, trang Chấm công báo lần gửi gần nhất (`sheets_last`).
+  - **Công tính lương** (cả trên web): trên 27 công/tháng thì phần vượt ×1,5 (`payableCong`), cột mới ở bảng công tháng.
+  - CHƯA nối với công thức lương có sẵn trong file của chủ cửa hàng (file chưa mở chia sẻ, không đọc được): cần chủ cửa hàng chia sẻ file hoặc cho biết cột công trong bảng lương để trỏ công thức sang trang "Chấm công tháng này".
+- Test: `test/sheets.mjs` 19/19 (Google Sheet giả trên 127.0.0.1 qua `SHEETS_TEST_ENDPOINT` — chỉ nhận địa chỉ 127.0.0.1).
+
 ## Tự kiểm tra an toàn
 
 Có hai nhóm việc: nhóm máy kiểm tra hộ được, và nhóm chỉ chủ cửa hàng kiểm tra được.

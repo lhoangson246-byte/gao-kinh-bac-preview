@@ -254,7 +254,9 @@ router.post('/pickups/:id/accept', allow('retail.sell', 'inventory.transfer'), (
       for (const item of db.prepare('SELECT * FROM store_pickup_items WHERE pickup_id = ?').all(pickupId)) {
         if (!item.product_id) continue;
         const covered = Math.max(0, Math.min(item.quantity, takenFor.get(pickup.order_id, item.product_id).q - acceptedFor.get(pickup.order_id, item.product_id, pickupId).q));
-        const legacy = roundQty(item.quantity - covered);
+        // Đơn cũ: chỉ bù phần Bồ Sơn còn đang âm (số âm cũ đã được sửa khi nâng cấp 01/12/2026 thì không bù nữa).
+        const bsNow = Number(db.prepare('SELECT stock_bs FROM products WHERE id = ?').get(item.product_id)?.stock_bs) || 0;
+        const legacy = roundQty(Math.min(item.quantity - covered, Math.max(0, -bsNow)));
         if (legacy <= 0) continue;
         const ok = moveStock({ productId: item.product_id, warehouse: STORE, delta: -legacy, kind: 'pickup_out', ref, actor,
           note: `Shipper lấy tại cửa hàng cho đơn ${pickup.order_code}` });

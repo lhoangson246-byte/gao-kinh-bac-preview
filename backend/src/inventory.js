@@ -80,13 +80,14 @@ export const MOVEMENT_KINDS = {
   order_return: 'Khách trả hàng, nhập lại kho',
   pickup_out: 'Xuất cho đơn giao (shipper lấy tại cửa hàng)',
   pickup_cover: 'Bù hàng thiếu cho đơn (lấy ở cửa hàng)',
+  fix_negative: 'Sửa tồn âm cũ (bù từ nơi kia / về 0)',
 };
 /** Nhóm để lọc nhật ký kho. */
 export const MOVEMENT_GROUPS = {
   in: ['opening', 'receipt'],
   transfer: ['transfer_out', 'transfer_in', 'transfer_cancel', 'pickup_out', 'pickup_cover'],
   sale: ['order', 'order_wholesale', 'order_cancel', 'counter', 'order_return'],
-  count: ['count', 'edit'],
+  count: ['count', 'edit', 'fix_negative'],
 };
 
 /**

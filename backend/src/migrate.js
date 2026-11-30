@@ -1506,6 +1506,40 @@ if (!db.prepare('SELECT 1 FROM app_migrations WHERE name = ?').get(deleteTestOrd
     if (!icols.includes('other_qty')) db.exec('ALTER TABLE order_items ADD COLUMN other_qty REAL NOT NULL DEFAULT 0');
     if (!icols.includes('other_warehouse')) db.exec('ALTER TABLE order_items ADD COLUMN other_warehouse TEXT');
   }
+  // 01/12/2026: sửa tồn ÂM còn từ trước (đơn web trừ Bồ Sơn khi kho hết, quầy bán quá số trên máy). Một nơi âm mà nơi
+  // kia còn hàng thì lấy bù từ nơi kia (đúng như cách trừ mới); không còn gì để bù thì đưa về 0. Mỗi lần sửa ghi một dòng
+  // nhật ký kho "Sửa tồn âm cũ". Chạy lại vô hại: chỉ đụng tới dòng còn âm.
+  {
+    const negatives = db.prepare('SELECT id, name, unit, stock, stock_bs FROM products WHERE stock < 0 OR stock_bs < 0').all();
+    if (negatives.length) {
+      const round = (n) => Math.round(n * 1000) / 1000;
+      db.transaction(() => {
+        const log = db.prepare(`
+          INSERT INTO stock_movements (product_id, product_name, unit, warehouse, kind, quantity, balance_after, note, actor_name)
+          VALUES (?, ?, ?, ?, 'fix_negative', ?, ?, ?, 'Hệ thống')
+        `);
+        for (const p of negatives) {
+          let nc = Number(p.stock) || 0;
+          let bs = Number(p.stock_bs) || 0;
+          const shift = (fromBs) => {
+            const need = fromBs ? -nc : -bs;
+            const have = fromBs ? bs : nc;
+            const move = round(Math.min(need, Math.max(have, 0)));
+            if (move <= 0) return;
+            if (fromBs) { bs = round(bs - move); nc = round(nc + move); } else { nc = round(nc - move); bs = round(bs + move); }
+            log.run(p.id, p.name, p.unit, fromBs ? 'KH_BS' : 'KH_NC', -move, fromBs ? bs : nc, `Bù tồn âm của ${fromBs ? 'Cửa hàng Nguyễn Cao' : 'Kho Bồ Sơn'}`);
+            log.run(p.id, p.name, p.unit, fromBs ? 'KH_NC' : 'KH_BS', move, fromBs ? nc : bs, `Nhận bù từ ${fromBs ? 'Kho Bồ Sơn' : 'Cửa hàng Nguyễn Cao'} (hết âm)`);
+          };
+          if (bs < 0 && nc > 0) shift(false);
+          if (nc < 0 && bs > 0) shift(true);
+          if (nc < 0) { log.run(p.id, p.name, p.unit, 'KH_NC', round(-nc), 0, 'Không còn hàng để bù — đưa về 0'); nc = 0; }
+          if (bs < 0) { log.run(p.id, p.name, p.unit, 'KH_BS', round(-bs), 0, 'Không còn hàng để bù — đưa về 0'); bs = 0; }
+          db.prepare('UPDATE products SET stock = ?, stock_bs = ? WHERE id = ?').run(nc, bs, p.id);
+        }
+      })();
+      console.log(`✅ Đã sửa tồn âm cho ${negatives.length} loại hàng.`);
+    }
+  }
   if (!db.prepare('PRAGMA table_info(wholesale_customers)').all().some((c) => c.name === 'price_tier_id')) {
     // NULL = tự xếp bậc theo số kg đã mua; có giá trị = cửa hàng cố định bậc cho khách này.
     db.exec('ALTER TABLE wholesale_customers ADD COLUMN price_tier_id INTEGER REFERENCES price_tiers(id) ON DELETE SET NULL');

@@ -7,6 +7,7 @@ import { HttpError, cleanText, toInteger } from '../validate.js';
 import { REPORT_TIME_SHIFT } from '../constants.js';
 import { writeAdminAudit } from '../audit.js';
 import { todayVN } from '../debts.js';
+import { payableCong, pushAttendanceMonth, sheetsConfig } from '../sheets-sync.js';
 
 /**
  * /api/attendance — chấm công.
@@ -125,9 +126,8 @@ router.post('/clock-out', selfClockRemoved);
  * GET /api/attendance/month?month=YYYY-MM — bảng công cả tháng (quản lý): mỗi nhân viên một dòng, mỗi
  * ngày một ô số công. Gồm nhân viên đang làm và cả người đã nghỉ nhưng có công trong tháng.
  */
-router.get('/month', requirePermission('attendance.manage'), (req, res, next) => {
-  try {
-    const month = monthOf(req.query.month);
+/** Bảng công cả tháng: dùng cho trang Chấm công và để gửi sang Google Sheet. */
+function monthSheet(month) {
     const rows = daysOf('?.work_date LIKE ?', [`${month}-%`]);
     const people = db.prepare(`
       SELECT id, full_name, staff_title, role FROM users
@@ -145,7 +145,27 @@ router.get('/month', requirePermission('attendance.manage'), (req, res, next) =>
         totals: totalsOf(own),
       };
     });
-    res.json({ month, days_in_month: daysInMonth(month), today: todayVN(), staff, units: MARK_UNITS, window: markWindow(req.user) });
+    // Công tính lương (01/12/2026): trên 27 công một tháng thì phần vượt tính ×1,5.
+    for (const p of staff) p.payable = payableCong(p.totals.cong);
+    return { month, days_in_month: daysInMonth(month), staff };
+}
+/** Trạng thái nối Google Sheet cho trang Chấm công (không lộ đường dẫn / mã bí mật). */
+const sheetStatus = () => { const c = sheetsConfig(); return { configured: !!(c.url && c.secret), last: c.last }; };
+
+router.get('/month', requirePermission('attendance.manage'), (req, res, next) => {
+  try {
+    const month = monthOf(req.query.month);
+    res.json({ ...monthSheet(month), today: todayVN(), units: MARK_UNITS, window: markWindow(req.user), pay_rule: { threshold: 27, over_rate: 1.5 }, sheet: sheetStatus() });
+  } catch (err) { next(err); }
+});
+
+/** POST /api/attendance/sync { month } — gửi ngay bảng công tháng đó sang Google Sheet. */
+router.post('/sync', requirePermission('attendance.manage'), async (req, res, next) => {
+  try {
+    const month = monthOf(req.body.month);
+    const status = await pushAttendanceMonth(monthSheet(month));
+    if (!status.configured) throw new HttpError(400, status.message);
+    res.status(status.ok ? 200 : 502).json({ sheet_sync: status, message: status.message });
   } catch (err) { next(err); }
 });
 
@@ -155,7 +175,7 @@ router.get('/month', requirePermission('attendance.manage'), (req, res, next) =>
  * (tích cả cột một ngày) thì chỉ tích những người chưa có công ngày đó. Có nhật ký thay đổi.
  * Quản lý không tự tích công cho chính mình (trừ chủ cửa hàng).
  */
-router.put('/mark', requirePermission('attendance.manage'), (req, res, next) => {
+router.put('/mark', requirePermission('attendance.manage'), async (req, res, next) => {
   try {
     const body = req.body || {};
     const ids = [...new Set((Array.isArray(body.user_ids) ? body.user_ids : [body.user_id]).map((v) => toInteger(v, { min: 1 })))];
@@ -214,7 +234,9 @@ router.put('/mark', requirePermission('attendance.manage'), (req, res, next) => 
     if (changes.length) {
       writeAdminAudit(req, { action: 'attendance_mark', entityType: 'attendance', entityId: workDate, after: { work_date: workDate, note, changes } });
     }
-    res.json({ changed: changes.length, days: daysOf(`?.work_date = ? AND ?.user_id IN (${ids.map(() => '?').join(',')})`, [workDate, ...ids]) });
+    // Có thay đổi thì đẩy cả bảng công tháng đó sang Google Sheet (nếu đã nối). Sheet lỗi không làm hỏng việc chấm công.
+    const sheetSync = changes.length && sheetsConfig().url ? await pushAttendanceMonth(monthSheet(workDate.slice(0, 7))) : null;
+    res.json({ changed: changes.length, days: daysOf(`?.work_date = ? AND ?.user_id IN (${ids.map(() => '?').join(',')})`, [workDate, ...ids]), sheet_sync: sheetSync });
   } catch (err) { next(err); }
 });
 

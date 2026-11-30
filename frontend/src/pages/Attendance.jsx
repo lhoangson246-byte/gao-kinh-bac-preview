@@ -109,6 +109,7 @@ function MonthBoard({ month, monthPicker, selfId, isAdmin, onSaved }) {
   const [pick, setPick] = useState(null);   // { people: [person], day, bulk }
   const [note, setNote] = useState('');
   const [busy, setBusy] = useState(false);
+  const [syncing, setSyncing] = useState(false);
 
   const load = useCallback(async () => {
     if (!month) return;
@@ -130,6 +131,19 @@ function MonthBoard({ month, monthPicker, selfId, isAdmin, onSaved }) {
     setPick({ people, day, bulk: true });
   };
 
+  const syncSheet = async () => {
+    setSyncing(true);
+    try {
+      const result = await api.attendanceSync(data.month);
+      toast(result.message);
+    } catch (err) {
+      toast(`⚠️ ${err.message}`);
+    } finally {
+      setSyncing(false);
+      load();
+    }
+  };
+
   const save = async (units) => {
     setBusy(true);
     try {
@@ -137,7 +151,7 @@ function MonthBoard({ month, monthPicker, selfId, isAdmin, onSaved }) {
         user_ids: pick.people.map((p) => p.id), work_date: dateOf(pick.day), units, note: note.trim() || null, only_empty: pick.bulk,
       });
       const who = pick.bulk ? `${result.changed} người` : pick.people[0].full_name;
-      toast(units === null ? `Đã bỏ công ngày ${pick.day} của ${who}.` : `Đã chấm ${congLabel(units)} ngày ${pick.day} cho ${who}.`);
+      toast(`${units === null ? `Đã bỏ công ngày ${pick.day} của ${who}.` : `Đã chấm ${congLabel(units)} ngày ${pick.day} cho ${who}.`}${result.sheet_sync ? (result.sheet_sync.ok ? ' Google Sheet đã cập nhật.' : ` ⚠️ ${result.sheet_sync.message}`) : ''}`);
       setPick(null);
       await load();
       if (pick.people.some((p) => p.id === selfId)) onSaved();
@@ -162,6 +176,19 @@ function MonthBoard({ month, monthPicker, selfId, isAdmin, onSaved }) {
           {win.owner_override && <> Chủ cửa hàng vẫn sửa được ngày cũ để đính chính.</>}
         </p>
       )}
+      {data && (
+        <div className="att-sheet">
+          <span>
+            <b>Công tính lương:</b> trên {data.pay_rule?.threshold ?? 27} công/tháng thì phần vượt ×{String(data.pay_rule?.over_rate ?? 1.5).replace('.', ',')}.{' '}
+            {data.sheet?.configured
+              ? <>📗 Đã nối Google Sheet — chấm công xong tự cập nhật.{data.sheet.last && <> Lần gửi gần nhất {new Date(data.sheet.last.at).toLocaleString('vi-VN')}: {data.sheet.last.ok ? '✓ thành công' : `⚠️ ${data.sheet.last.message}`}</>}</>
+              : <>Chưa nối Google Sheet (chủ cửa hàng nối ở Quản trị → CẬP NHẬT).</>}
+          </span>
+          {data.sheet?.configured && (
+            <button type="button" className="btn btn-secondary" disabled={syncing} onClick={syncSheet}>{syncing ? 'Đang gửi…' : '🔄 Đồng bộ Google Sheet'}</button>
+          )}
+        </div>
+      )}
       {!data ? <ListSkeleton rows={4} label="Đang tải bảng công…" /> : (
         <div className="table-scroll att-board-wrap">
           <table className="att-board">
@@ -176,6 +203,7 @@ function MonthBoard({ month, monthPicker, selfId, isAdmin, onSaved }) {
                   );
                 })}
                 <th className="att-sum">Tổng công</th>
+                <th className="att-sum" title="Trên 27 công: phần vượt ×1,5">Công tính lương</th>
                 <th className="att-sum">Nghỉ</th>
               </tr>
             </thead>
@@ -199,6 +227,7 @@ function MonthBoard({ month, monthPicker, selfId, isAdmin, onSaved }) {
                     );
                   })}
                   <td className="att-sum"><b>{cong(p.totals.cong)}</b></td>
+                  <td className={`att-sum${p.payable > p.totals.cong ? ' att-over' : ''}`}><b>{cong(p.payable ?? p.totals.cong)}</b></td>
                   <td className="att-sum">{p.totals.off || ''}</td>
                 </tr>
               ))}

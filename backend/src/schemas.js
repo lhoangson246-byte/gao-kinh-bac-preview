@@ -205,6 +205,9 @@ add('admin', 'PUT', /^\/settings\/business\/?$/, obj({
   })).max(20).optional(),
   bank_qr_url: z.string().max(LIMITS.imageUrl).nullable().optional(),
   maps_api_key: z.string().max(100).nullable().optional(),
+  // Đồng bộ chấm công sang Google Sheet (01/12/2026): đường dẫn ứng dụng web Apps Script; true = tạo mã bí mật mới.
+  sheets_url: z.string().max(300).nullable().optional(),
+  sheets_new_secret: z.boolean().optional(),
 }));
 add('admin', 'POST', /^\/orders\/[^/]+\/returns\/?$/, obj({
   return_type: z.enum(['return', 'exchange']), reason: text(LIMITS.note), note,
@@ -387,6 +390,7 @@ add('inventory', 'POST', /^\/count\/?$/, obj({
 const monthQuery = obj({ month: z.string().max(7).optional() });
 add('attendance', 'GET', /^\/(me|month)\/?$/, empty, monthQuery);
 add('attendance', 'POST', /^\/clock-(in|out)\/?$/);
+add('attendance', 'POST', /^\/sync\/?$/, obj({ month: z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/) }));
 add('attendance', 'PUT', /^\/mark\/?$/, obj({
   user_id: integer(1).optional(), user_ids: z.array(integer(1)).max(200).optional(), work_date: z.string().max(10),
   units: z.union([z.literal(1), z.literal(0.5), z.literal(0), z.null()]), note: optionalText(300), only_empty: flag.optional(),

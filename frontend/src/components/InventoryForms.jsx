@@ -162,7 +162,8 @@ export function ReceiptForm({ products, canCost, initial = null, onSaved, onClos
   const [kind, setKind] = useState(initial?.kind || 'cong-gao');
   const [info, setInfo] = useState({ source: '', vehicle: '', note: '' });
   const [rows, setRows] = useState(() => [{ product_id: initial?.product_id ? String(initial.product_id) : '', bs: '', nc: '', cost: '' }]);
-  const [mode, setMode] = useState('pack');     // 'pack' = bao / túi · 'kg'
+  // 01/12/2026: phiếu nhập chỉ nhập theo KG (bỏ bao / túi); hàng không có khối lượng (trứng, miến…) nhập theo đơn vị của nó.
+  const mode = 'kg';
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const [adding, setAdding] = useState(false);   // đang mở ô thêm mặt hàng mới
@@ -187,7 +188,7 @@ export function ReceiptForm({ products, canCost, initial = null, onSaved, onClos
   const kg = sumKg('bs') + sumKg('nc');
   const sumUnits = (key) => round3(filled.reduce((total, r) => total + units(r, key), 0));
   const hasPacks = filled.some((r) => !canKg(byId[r.product_id]));
-  const kgSuffix = mode === 'kg' ? ' (kg)' : '';
+  const suffixOf = (row) => { const p = byId[row.product_id]; return !p || canKg(p) ? ' (kg)' : ` (${unitWord(p)})`; };
 
   const save = async (event) => {
     event.preventDefault();
@@ -228,19 +229,18 @@ export function ReceiptForm({ products, canCost, initial = null, onSaved, onClos
 
       <fieldset className="manual-lines inv-lines">
         <legend>Hàng nhập</legend>
-        <UnitToggle mode={mode} onChange={setMode} />
         {rows.map((row, index) => (
           <div key={index} className={`inv-line${shopOnly ? ' one' : ''}${canCost ? ' with-cost' : ''}`}>
             <ProductSelect products={products} value={row.product_id} taken={taken} label={`Loại hàng nhập ${index + 1}`}
                            onChange={(value) => setRow(index, { product_id: value })} />
             {!shopOnly && (
-              <label className="inv-qty">Vào Bồ Sơn{kgSuffix}
+              <label className="inv-qty">Vào Bồ Sơn{suffixOf(row)}
                 <input className="input" inputMode="decimal" value={row.bs} disabled={!row.product_id} placeholder="0"
                        onChange={(e) => setRow(index, { bs: qtyInput(e.target.value) })} aria-label={`Số nhập vào Bồ Sơn ${index + 1}`} />
                 <QtyHint product={byId[row.product_id]} value={row.bs} mode={mode} />
               </label>
             )}
-            <label className="inv-qty">{shopOnly ? 'Số lượng' : 'Giao thẳng Nguyễn Cao'}{kgSuffix}
+            <label className="inv-qty">{shopOnly ? 'Số lượng' : 'Giao thẳng Nguyễn Cao'}{suffixOf(row)}
               <input className="input" inputMode="decimal" value={row.nc} disabled={!row.product_id} placeholder="0"
                      onChange={(e) => setRow(index, { nc: qtyInput(e.target.value) })} aria-label={`Số nhập vào Nguyễn Cao ${index + 1}`} />
               <QtyHint product={byId[row.product_id]} value={row.nc} mode={mode} />

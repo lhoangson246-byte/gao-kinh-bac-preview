@@ -14,6 +14,7 @@ import {
 import { HttpError, cleanImageUrl, cleanText, normalizePhone, phoneKey, toInteger } from '../validate.js';
 import { writeAdminAudit } from '../audit.js';
 import { listAdminOrders, proofTimes } from '../order-lists.js';
+import { SCRIPT_URL_RE, newSheetsSecret, sheetsConfig } from '../sheets-sync.js';
 import { buildOrdersWorkbook } from '../orders-export.js';
 import { MAX_BANNERS, MAX_BRANCHES, readStorefront } from './settings.js';
 import {
@@ -1241,11 +1242,13 @@ function businessSettings() {
   return {
     invoice: storefront.invoice, bank_qr_url: storefront.bank_qr_url, notices: parseNotices(raw.shop_notices), active: storefront.notices,
     maps_api_key: raw.maps_api_key || '',
+    // Google Sheet chấm công (01/12/2026): chỉ chủ cửa hàng xem trang này (cần mã bí mật để dán vào Apps Script).
+    sheets: sheetsConfig(),
   };
 }
 /** Khoá Google Maps cho Bản đồ điều phối (21/11/2026). Khoá trình duyệt dạng "AIza…" (39 ký tự). */
 const MAPS_KEY_RE = /^AIza[0-9A-Za-z_-]{35}$/;
-const maskKey = (s) => ({ ...s, maps_api_key: s.maps_api_key ? `…${s.maps_api_key.slice(-4)}` : '' });
+const maskKey = (s) => ({ ...s, maps_api_key: s.maps_api_key ? `…${s.maps_api_key.slice(-4)}` : '', sheets: s.sheets ? { url: s.sheets.url ? 'đã nối' : '', secret: s.sheets.secret ? '…' : '' } : undefined });
 const mapsApiKey = () => db.prepare("SELECT value FROM app_settings WHERE key = 'maps_api_key'").get()?.value || '';
 router.get('/settings/business', (req, res) => res.json(businessSettings()));
 router.put('/settings/business', (req, res, next) => {
@@ -1267,6 +1270,15 @@ router.put('/settings/business', (req, res, next) => {
       }
       updates.push(['maps_api_key', key]);
     }
+    if (body.sheets_url !== undefined) {
+      const url = String(body.sheets_url || '').trim();
+      if (url && !SCRIPT_URL_RE.test(url)) {
+        throw new HttpError(400, 'Đường dẫn Google Sheet chưa đúng.', { sheets_url: 'Dán đường dẫn "Ứng dụng web" của Apps Script, dạng https://script.google.com/macros/s/…/exec' });
+      }
+      updates.push(['sheets_url', url]);
+      if (url && !sheetsConfig().secret) updates.push(['sheets_secret', newSheetsSecret()]);
+    }
+    if (body.sheets_new_secret) updates.push(['sheets_secret', newSheetsSecret()]);
     if (!updates.length) throw new HttpError(400, 'Không có thông tin nào để cập nhật.');
     const before = businessSettings();
     db.transaction(() => {
