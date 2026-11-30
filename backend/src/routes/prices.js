@@ -164,17 +164,15 @@ router.get('/log', canView, (req, res) => {
   res.json({ entries, total, limit, offset });
 });
 
-/** Khách buôn đang hoạt động kèm số kg tháng này / tháng trước và bậc giá đang áp dụng. */
+/** Khách buôn đang hoạt động và bậc giá kế toán đã xếp (không tự tính theo kg). */
 function customerTiers() {
   const tiers = activeTiers();
-  return db.prepare(`SELECT id, code, company, contact_name, phone, user_id, price_tier_id FROM wholesale_customers WHERE is_active = 1 ORDER BY company COLLATE NOCASE`)
+  return db.prepare(`SELECT id, code, company, contact_name, phone, price_tier_id FROM wholesale_customers WHERE is_active = 1 ORDER BY company COLLATE NOCASE`)
     .all().map((c) => {
-      const info = tierOfCustomer(c, tiers);
+      const tier = tierOfCustomer(c, tiers);
       return {
         id: c.id, code: c.code, company: c.company, contact_name: c.contact_name, phone: c.phone,
-        price_tier_id: c.price_tier_id || null, mode: info.mode,
-        tier_id: info.tier?.id ?? null, tier_name: info.tier?.name ?? null, auto_tier_id: info.auto_tier?.id ?? null,
-        this_month_kg: info.this_month, last_month_kg: info.last_month, basis_kg: info.basis_kg,
+        price_tier_id: tier?.id ?? null, tier_name: tier?.name ?? null,
       };
     });
 }
@@ -183,7 +181,7 @@ router.get('/customers', canView, (req, res) => {
   res.json({ tiers: activeTiers(), customers: customerTiers(), can_edit: can(req.user, 'prices.manage') || can(req.user, 'wholesale.manage') });
 });
 
-/** PUT /api/admin/prices/customers/:id { price_tier_id | null } — cố định bậc cho khách buôn (null = tự xếp theo kg). */
+/** PUT /api/admin/prices/customers/:id { price_tier_id | null } — kế toán xếp bậc buôn cho khách (null = giá lẻ). */
 router.put('/customers/:id', requirePermission('prices.manage', 'wholesale.manage'), (req, res, next) => {
   try {
     const id = toInteger(req.params.id, { min: 1 });
@@ -199,7 +197,7 @@ router.put('/customers/:id', requirePermission('prices.manage', 'wholesale.manag
         db.prepare("UPDATE wholesale_customers SET price_tier_id = ?, updated_at = datetime('now') WHERE id = ?").run(tierId, id);
         logPriceChange({
           batch_id: newBatch(), kind: 'customer_tier', tier_id: tierId, tier_name: tier?.name ?? null, source: 'khach-buon',
-          detail: `Khách buôn ${customer.code} · ${customer.company}: ${oldTier ? `cố định "${oldTier.name}"` : 'tự xếp theo kg'} → ${tier ? `cố định "${tier.name}"` : 'tự xếp theo kg'}`,
+          detail: `Khách buôn ${customer.code} · ${customer.company}: ${oldTier ? oldTier.name : 'Giá lẻ'} → ${tier ? tier.name : 'Giá lẻ'}`,
         }, req.user);
       })();
       writeAdminAudit(req, { action: 'price_tier', entityType: 'wholesale_customer', entityId: id, before: { price_tier_id: customer.price_tier_id }, after: { price_tier_id: tierId } });

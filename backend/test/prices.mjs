@@ -31,7 +31,8 @@ try {
   /* ---------- Xem bảng giá ---------- */
   let sheet = await call('/admin/prices', { token: sales });
   const tiers = sheet.data.tiers || [];
-  check('Bảng giá có 3 bậc mặc định: từ 1 tạ / 5 tạ / 1 tấn mỗi tháng', tiers.length === 3 && tiers.map((t) => t.min_kg).join() === '100,500,1000', short(tiers));
+  check('Bảng giá có 3 bậc mặc định: Buôn bậc 1 / 2 / 3 từ 100 / 500 / 1.000 kg mỗi tháng', tiers.length === 3 && tiers.map((t) => t.min_kg).join() === '100,500,1000'
+    && tiers.map((t) => t.name).join() === 'Buôn bậc 1,Buôn bậc 2,Buôn bậc 3', short(tiers));
   const [t1, t2, t3] = tiers;
   const rowOf = (s, id) => s.data.products.find((p) => p.id === id);
   check('Nhân viên tạo đơn xem được bảng giá (không sửa được, không thấy giá vốn)', sheet.status === 200 && sheet.data.can_edit === false
@@ -70,9 +71,9 @@ try {
 
   /* ---------- Mốc bậc ---------- */
   const tierSave = await call('/admin/prices/tiers', { method: 'PUT', token: accountant, body: { tiers: [
-    { id: t1.id, name: t1.name, min_kg: 100 }, { id: t2.id, name: 'Từ 3 tạ/tháng', min_kg: 300 }, { id: t3.id, name: t3.name, min_kg: 1000 },
+    { id: t1.id, name: t1.name, min_kg: 100 }, { id: t2.id, name: t2.name, min_kg: 300 }, { id: t3.id, name: t3.name, min_kg: 1000 },
   ] } });
-  check('Sửa mốc bậc 2 thành 3 tạ/tháng', tierSave.status === 200 && tierSave.data.tiers.find((t) => t.id === t2.id)?.min_kg === 300, short(tierSave.data));
+  check('Sửa mốc Buôn bậc 2 thành từ 300 kg/tháng', tierSave.status === 200 && tierSave.data.tiers.find((t) => t.id === t2.id)?.min_kg === 300, short(tierSave.data));
   check('Hai bậc trùng mốc bị từ chối (400)', (await call('/admin/prices/tiers', { method: 'PUT', token: accountant, body: { tiers: [
     { id: t1.id, name: 'A', min_kg: 100 }, { id: t2.id, name: 'B', min_kg: 100 }] } })).status === 400);
   log = (await call('/admin/prices/log?kind=tier_rule', { token: accountant })).data.entries;
@@ -85,17 +86,21 @@ try {
     receiver_name: 'Anh Bậc', phone: custPhone, home_delivery: true, address: 'KCN Quế Võ, Bắc Ninh', payment_method: 'cod',
     customer_type: 'wholesale', wholesale_customer_id: ws.id, items } });
   const lineOf = (o, id) => o?.items?.find((i) => i.product_id === id);
+  // 30/11/2026: bậc do kế toán xếp tay, máy KHÔNG tự cộng dồn kg.
   let info = (await call(`/admin/wholesale/${ws.id}`, { token: sales })).data;
-  check('Khách buôn mới chưa mua: chưa có bậc (giá web)', info.tier === null && info.tier_mode === 'auto', short(info));
-  const first = await order([{ product_id: bao.id, quantity: 4 }]);   // 100 kg
-  check('Đơn đầu (chưa đủ bậc): tính giá web 420.000', first.status === 201 && lineOf(first.data.order, bao.id)?.price === 420000, short(first.data));
+  check('Khách buôn mới: chưa xếp bậc (giá lẻ)', info.tier === null && info.tier_prices.length === 0, short(info));
+  const first = await order([{ product_id: bao.id, quantity: 40 }]);   // 1.000 kg
+  check('Chưa xếp bậc: tính giá lẻ 420.000 dù mua nhiều', first.status === 201 && lineOf(first.data.order, bao.id)?.price === 420000, short(first.data));
   info = (await call(`/admin/wholesale/${ws.id}`, { token: sales })).data;
-  check('Mua đủ 100 kg trong tháng: lên bậc 1, giá bậc gửi kèm cho form', info.tier?.id === t1.id && info.month_kg.this_month === 100
-    && info.tier_prices.find((p) => p.product_id === bao.id)?.price === 400000, short(info));
-  const second = await order([{ product_id: bao.id, quantity: 8 }, { product_id: tui.id, quantity: 2 }]);   // +210 kg
-  check('Đơn sau tính giá bậc 1 (bao 400.000, túi 92.000)', lineOf(second.data.order, bao.id)?.price === 400000 && lineOf(second.data.order, tui.id)?.price === 92000, short(second.data.order?.items));
+  check('Mua 1.000 kg vẫn chưa tự lên bậc (kế toán xếp tay)', info.tier === null, short(info));
+  check('Nhân viên bán hàng không xếp bậc được (403)', (await call(`/admin/prices/customers/${ws.id}`, { method: 'PUT', token: sales, body: { price_tier_id: t1.id } })).status === 403);
+  const set1 = await call(`/admin/prices/customers/${ws.id}`, { method: 'PUT', token: accountant, body: { price_tier_id: t1.id } });
+  check('Kế toán xếp khách vào Buôn bậc 1', set1.status === 200 && set1.data.customer.price_tier_id === t1.id && set1.data.customer.tier_name === 'Buôn bậc 1', short(set1.data));
   info = (await call(`/admin/wholesale/${ws.id}`, { token: sales })).data;
-  check('Tổng 310 kg ≥ 300: tự lên bậc 2', info.tier?.id === t2.id && info.month_kg.this_month === 310, short(info));
+  check('Form tạo đơn nhận bậc và giá bậc của khách', info.tier?.id === t1.id && info.tier_prices.find((x) => x.product_id === bao.id)?.price === 400000, short(info));
+  const second = await order([{ product_id: bao.id, quantity: 1 }, { product_id: tui.id, quantity: 2 }]);
+  check('Đơn tính giá bậc 1 (bao 400.000, túi 92.000)', lineOf(second.data.order, bao.id)?.price === 400000 && lineOf(second.data.order, tui.id)?.price === 92000, short(second.data.order?.items));
+  await call(`/admin/prices/customers/${ws.id}`, { method: 'PUT', token: accountant, body: { price_tier_id: t2.id } });
   const third = await order([{ product_id: bao.id, quantity: 1 }, { product_id: tui.id, quantity: 1, price: 90000 }]);
   check('Bậc 2: bao 390.000; giá nhân viên sửa tay vẫn được giữ', lineOf(third.data.order, bao.id)?.price === 390000 && lineOf(third.data.order, tui.id)?.price === 90000, short(third.data.order?.items));
   // Giá riêng cố định của khách đè lên giá bậc
@@ -103,21 +108,16 @@ try {
   const fourth = await order([{ product_id: bao.id, quantity: 1 }]);
   check('Giá riêng cố định của khách đè lên giá bậc', lineOf(fourth.data.order, bao.id)?.price === 380000, short(fourth.data.order?.items));
   await call(`/admin/wholesale/${ws.id}/prices`, { method: 'PUT', token: owner, body: { prices: [{ product_id: bao.id, price: null }] } });
-
-  // Cố định bậc
-  check('Nhân viên bán hàng không cố định bậc được (403)', (await call(`/admin/prices/customers/${ws.id}`, { method: 'PUT', token: sales, body: { price_tier_id: t3.id } })).status === 403);
-  const fixed = await call(`/admin/prices/customers/${ws.id}`, { method: 'PUT', token: accountant, body: { price_tier_id: t3.id } });
-  check('Kế toán cố định bậc 3 cho khách', fixed.status === 200 && fixed.data.customer.mode === 'fixed' && fixed.data.customer.tier_id === t3.id, short(fixed.data));
+  await call(`/admin/prices/customers/${ws.id}`, { method: 'PUT', token: accountant, body: { price_tier_id: t3.id } });
   const fifth = await order([{ product_id: bao.id, quantity: 1 }]);
-  check('Khách cố định bậc 3: bao 375.000', lineOf(fifth.data.order, bao.id)?.price === 375000, short(fifth.data.order?.items));
+  check('Bậc 3: bao 375.000', lineOf(fifth.data.order, bao.id)?.price === 375000, short(fifth.data.order?.items));
   const list = (await call('/admin/prices/customers', { token: accountant })).data.customers;
-  check('Danh sách khách buôn kèm kg tháng này và bậc', list.some((c) => c.id === ws.id && c.this_month_kg === 390 && c.mode === 'fixed'), short(list));
-  check('Nhật ký ghi đổi bậc của khách', (await call('/admin/prices/log?kind=customer_tier', { token: accountant })).data.entries.some((e) => /Bếp Ăn Bậc Giá/.test(e.detail)));
-  // Đơn huỷ không tính vào kg
+  check('Danh sách khách buôn kèm bậc đã xếp, không có số kg tự cộng', list.some((c) => c.id === ws.id && c.tier_name === 'Buôn bậc 3') && !JSON.stringify(list).includes('month_kg'), short(list));
+  const tierLog = (await call('/admin/prices/log?kind=customer_tier', { token: accountant })).data.entries;
+  check('Nhật ký ghi đổi bậc của khách (Giá lẻ → Buôn bậc 1 …)', tierLog.some((e) => /Bếp Ăn Bậc Giá: Giá lẻ → Buôn bậc 1/.test(e.detail)) && tierLog.some((e) => /Buôn bậc 2 → Buôn bậc 3/.test(e.detail)), short(tierLog));
   await call(`/admin/prices/customers/${ws.id}`, { method: 'PUT', token: accountant, body: { price_tier_id: null } });
-  for (const o of [second, third]) await call(`/admin/orders/${o.data.order.id}/status`, { method: 'PATCH', token: owner, body: { status: 'cancelled' } });
-  info = (await call(`/admin/wholesale/${ws.id}`, { token: sales })).data;
-  check('Huỷ đơn thì không tính kg (còn 150 kg → bậc 1)', info.month_kg.this_month === 150 && info.tier?.id === t1.id, short(info));
+  const sixth = await order([{ product_id: bao.id, quantity: 1 }]);
+  check('Bỏ bậc (về giá lẻ): tính lại giá lẻ', lineOf(sixth.data.order, bao.id)?.price === 420000, short(sixth.data.order?.items));
 
   /* ---------- Khách lẻ / web không bị ảnh hưởng bởi giá buôn ---------- */
   const retail = await call('/orders/guest', { method: 'POST', body: { receiver_name: 'Khách Lẻ', phone: phone('09', 2), address: 'Số 1 Ngô Gia Tự, Tiền An',

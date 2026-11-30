@@ -48,12 +48,11 @@ router.get('/:id', canSee, (req, res, next) => {
     const id = toInteger(req.params.id, { min: 1 });
     const row = id && getWholesale(id);
     if (!row) throw new HttpError(404, 'Không tìm thấy khách buôn.');
-    // Bậc giá buôn của khách (30/11/2026) và giá theo bậc đó — form tạo đơn điền sẵn: giá riêng → giá bậc → giá web.
-    const info = tierOfCustomer(row);
-    const tier = info.tier ? { id: info.tier.id, name: info.tier.name, min_kg: info.tier.min_kg } : null;
+    // Bậc giá buôn kế toán xếp cho khách (30/11/2026) và giá theo bậc đó — form tạo đơn điền sẵn: giá riêng → giá bậc → giá web.
+    const found = tierOfCustomer(row);
+    const tier = found ? { id: found.id, name: found.name, min_kg: found.min_kg } : null;
     res.json({
-      customer: shapeWholesale(row), prices: priceList(id),
-      tier, tier_mode: info.mode, month_kg: { this_month: info.this_month, last_month: info.last_month },
+      customer: shapeWholesale(row), prices: priceList(id), tier,
       tier_prices: tier ? [...effectiveTierPrices(tier.id)].map(([product_id, { price }]) => ({ product_id, price })) : [],
     });
   } catch (err) { next(err); }

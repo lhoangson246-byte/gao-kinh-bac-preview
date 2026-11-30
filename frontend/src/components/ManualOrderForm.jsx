@@ -130,7 +130,7 @@ export default function ManualOrderForm({ shippers, onCreated, onClose }) {
   const applyCustomer = (detail) => {
     const prices = new Map(detail.prices.map((p) => [p.product_id, p.price]));
     const tierPrices = new Map((detail.tier_prices || []).map((p) => [p.product_id, p.price]));
-    setWs({ customer: detail.customer, prices, tierPrices, tier: detail.tier || null, tierMode: detail.tier_mode, monthKg: detail.month_kg || null });
+    setWs({ customer: detail.customer, prices, tierPrices, tier: detail.tier || null });
     setForm((cur) => ({
       ...cur, receiver_name: detail.customer.contact_name, phone: detail.customer.phone,
       address: detail.customer.address || cur.address, map_url: detail.customer.map_url || cur.map_url, discount_code: '',
@@ -251,8 +251,7 @@ export default function ManualOrderForm({ shippers, onCreated, onClose }) {
           {ws ? (
             <div className="ws-chosen">
               <span><b>{ws.customer.code}</b> · {ws.customer.company}<small>{ws.customer.contact_name} · {ws.customer.phone}{ws.prices.size ? ` · ${ws.prices.size} loại có giá riêng` : ' · chưa có giá riêng'}</small>
-                <small className="ws-tier">💰 {ws.tier ? <>Giá buôn <b>{ws.tier.name}</b>{ws.tierMode === 'fixed' ? ' (cố định)' : ''}</> : <>Chưa đạt bậc giá buôn — tính giá web</>}
-                  {ws.monthKg ? ` · tháng này ${String(ws.monthKg.this_month).replace('.', ',')} kg, tháng trước ${String(ws.monthKg.last_month).replace('.', ',')} kg` : ''}</small></span>
+                <small className="ws-tier">💰 {ws.tier ? <>Giá buôn <b>{ws.tier.name}</b></> : <>Chưa xếp bậc buôn — tính giá lẻ (xếp bậc ở Bảng giá → Khách buôn &amp; bậc)</>}</small></span>
               <span className="ws-chosen-actions">
                 {ws.customer.map_url && <a className="btn btn-secondary" href={ws.customer.map_url} target="_blank" rel="noopener noreferrer">📍 Định vị</a>}
                 {canManageCustomers && <button type="button" className="btn btn-secondary" onClick={() => setCustForm({ customer: ws.customer })}>Sửa khách / giá</button>}

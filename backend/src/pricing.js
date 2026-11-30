@@ -1,14 +1,13 @@
 import db from './db.js';
-import { REPORT_TIME_SHIFT, localMonth, parseWeightKg } from './constants.js';
 
 /**
  * Bảng giá (30/11/2026).
  *  - Giá lẻ = products.price: giá khách thấy trên web và giá bán tại quầy.
  *  - Giá buôn theo BẬC: mỗi bậc có mốc "từ X kg mỗi tháng" và giá riêng cho từng loại gạo (tier_prices).
  *    Bậc cao chưa đặt giá cho một loại thì dùng giá của bậc thấp hơn gần nhất, không có nữa thì dùng giá lẻ.
- *  - Bậc của khách buôn: cửa hàng cố định (wholesale_customers.price_tier_id) hoặc TỰ XẾP theo số kg khách đã mua:
- *    lấy số lớn hơn giữa tháng trước và tháng này (tính đến trước đơn đang tạo), để khách mới mua nhiều ngay
- *    tháng đầu cũng lên bậc, còn khách quen không bị tụt bậc đầu tháng.
+ *  - Bậc của khách buôn do KẾ TOÁN XẾP TAY (wholesale_customers.price_tier_id), tự tính nhẩm theo điều kiện kg/tháng
+ *    của từng bậc — máy KHÔNG tự cộng dồn sản lượng (theo yêu cầu chủ cửa hàng 30/11/2026). Chưa xếp bậc = giá lẻ.
+ *    Mốc mặc định: Buôn bậc 1 = 100 – 499 kg, bậc 2 = 500 – 999 kg, bậc 3 = từ 1.000 kg mỗi tháng (sửa được).
  *  - Thứ tự giá của một dòng trong đơn khách buôn do nhân viên tạo: giá nhân viên sửa tay → giá riêng cố định
  *    của khách (wholesale_prices) → giá bậc → giá lẻ.
  */
@@ -45,29 +44,9 @@ export function effectiveTierPrices(tierId, tiers = activeTiers(), table = tierP
   return result;
 }
 
-/** Số kg khách buôn đã mua (đơn chưa huỷ) tháng này và tháng trước (tháng theo giờ Việt Nam). */
-export function monthlyKg(customer) {
-  const { thisMonth, lastMonth } = db.prepare(`SELECT strftime('%Y-%m', 'now', '${REPORT_TIME_SHIFT}') AS thisMonth,
-    strftime('%Y-%m', 'now', '${REPORT_TIME_SHIFT}', 'start of month', '-1 month') AS lastMonth`).get();
-  const rows = db.prepare(`
-    SELECT ${localMonth('o.created_at')} AS month, i.quantity, i.unit, p.weight_kg
-    FROM orders o JOIN order_items i ON i.order_id = o.id LEFT JOIN products p ON p.id = i.product_id
-    WHERE o.status <> 'cancelled' AND (o.wholesale_customer_id = ? OR (? IS NOT NULL AND o.user_id = ?))
-      AND ${localMonth('o.created_at')} IN (?, ?)
-  `).all(customer.id, customer.user_id ?? null, customer.user_id ?? null, thisMonth, lastMonth);
-  const kg = { [thisMonth]: 0, [lastMonth]: 0 };
-  for (const r of rows) kg[r.month] += (Number(r.weight_kg) || parseWeightKg(r.unit) || 0) * r.quantity;
-  const round = (v) => Math.round(v * 10) / 10;
-  return { this_month: round(kg[thisMonth]), last_month: round(kg[lastMonth]), this_month_key: thisMonth, last_month_key: lastMonth };
-}
-
-/** Bậc giá của một khách buôn: { tier | null, mode: 'auto' | 'fixed', basis_kg, this_month, last_month }. */
+/** Bậc giá buôn kế toán đã xếp cho khách (null = chưa xếp / bậc đã ngừng dùng → giá lẻ). */
 export function tierOfCustomer(customer, tiers = activeTiers()) {
-  const kg = monthlyKg(customer);
-  const basis = Math.max(kg.this_month, kg.last_month);
-  const fixed = customer.price_tier_id ? tiers.find((t) => t.id === customer.price_tier_id) : null;
-  const auto = [...tiers].reverse().find((t) => basis >= t.min_kg) || null;
-  return { tier: fixed || auto, mode: fixed ? 'fixed' : 'auto', auto_tier: auto, basis_kg: basis, ...kg };
+  return customer?.price_tier_id ? tiers.find((t) => t.id === customer.price_tier_id) || null : null;
 }
 
 /**
@@ -76,7 +55,7 @@ export function tierOfCustomer(customer, tiers = activeTiers()) {
  */
 export function wholesalePriceMap(customer) {
   const tiers = activeTiers();
-  const { tier } = tierOfCustomer(customer, tiers);
+  const tier = tierOfCustomer(customer, tiers);
   const map = new Map();
   if (tier) for (const [productId, { price }] of effectiveTierPrices(tier.id, tiers)) map.set(productId, price);
   for (const row of db.prepare('SELECT product_id, price FROM wholesale_prices WHERE customer_id = ?').all(customer.id)) map.set(row.product_id, row.price);

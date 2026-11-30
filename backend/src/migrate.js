@@ -1503,12 +1503,19 @@ if (!db.prepare('SELECT 1 FROM app_migrations WHERE name = ?').get(deleteTestOrd
     // NULL = tự xếp bậc theo số kg đã mua; có giá trị = cửa hàng cố định bậc cho khách này.
     db.exec('ALTER TABLE wholesale_customers ADD COLUMN price_tier_id INTEGER REFERENCES price_tiers(id) ON DELETE SET NULL');
   }
-  // Ba mốc mặc định theo ví dụ của chủ cửa hàng (chưa có giá nào — kế toán nhập tay, sửa được mốc).
+  // Ba bậc theo bảng của chủ cửa hàng: Buôn bậc 1 = 100 – 499 kg, bậc 2 = 500 – 999 kg, bậc 3 = từ 1.000 kg mỗi tháng
+  // (chưa có giá nào — kế toán nhập tay, sửa được mốc). Bản đầu đặt tên "Từ 1 tạ/tháng"…: đổi tên nếu chưa ai sửa.
   if (!db.prepare('SELECT 1 FROM price_tiers LIMIT 1').get()) {
     const addTier = db.prepare('INSERT INTO price_tiers (name, min_kg) VALUES (?, ?)');
-    addTier.run('Từ 1 tạ/tháng', 100);
-    addTier.run('Từ 5 tạ/tháng', 500);
-    addTier.run('Từ 1 tấn/tháng', 1000);
+    addTier.run('Buôn bậc 1', 100);
+    addTier.run('Buôn bậc 2', 500);
+    addTier.run('Buôn bậc 3', 1000);
+  }
+  {
+    const rename = db.prepare("UPDATE price_tiers SET name = ?, updated_at = datetime('now') WHERE name = ? AND min_kg = ?");
+    rename.run('Buôn bậc 1', 'Từ 1 tạ/tháng', 100);
+    rename.run('Buôn bậc 2', 'Từ 5 tạ/tháng', 500);
+    rename.run('Buôn bậc 3', 'Từ 1 tấn/tháng', 1000);
   }
 
   db.prepare('INSERT OR IGNORE INTO app_migrations (name) VALUES (?)').run(SCHEMA_VERSION);

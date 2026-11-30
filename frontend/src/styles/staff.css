@@ -699,3 +699,11 @@ tr.ws-open td { background: var(--green-100); }
   .price-print-sign small { display: block; font-size: 9pt; font-style: italic; }
 }
 .price-cell small.price-typed { display: block; color: #8a5a00; font-size: .78rem; font-weight: 750; }
+
+/* Bảng điều kiện mức giá (30/11/2026 tối) */
+.price-rule-box { display: flex; flex-wrap: wrap; gap: 10px 18px; align-items: flex-start; }
+.price-rule-box p { flex: 1 1 320px; margin: 0; }
+.price-rules { border-collapse: collapse; background: #fff; font-size: .86rem; }
+.price-rules th, .price-rules td { padding: 4px 10px; border: 1px solid #e3dccb; text-align: left; }
+.price-rules th { background: #efe7d4; font-weight: 750; }
+@media print { .price-print-rules { width: auto !important; margin-top: 8pt; } .price-print-table th small { font-weight: 400; font-size: 8.5pt; } }

@@ -1961,6 +1961,14 @@ Kiểm thử: `npm --prefix backend run test:attendance` (27), `test:profiles` (
 - **API** `/api/admin/prices`: `GET /`, `PUT /`, `PUT /tiers`, `GET /log`, `GET /customers`, `PUT /customers/:id`. Xem: prices.manage, products.manage, wholesale.manage, orders.create, orders.manage, retail.sell, inventory.view (không trả giá vốn). Sửa: quyền mới **`prices.manage`** (đã thêm vào mẫu quyền Kế toán; tài khoản kế toán đang có phải được chủ cửa hàng tick thêm ở Nhân viên). Đặt bậc cho khách: prices.manage hoặc wholesale.manage.
 - Schema `schema:2026-11-30-v1`. Kiểm thử: `test/prices.mjs` 34/34 (`npm run test:prices`).
 
+## 30/11/2026 (tối) — Bậc giá buôn do kế toán xếp tay (bỏ tự cộng dồn kg)
+
+- Theo chủ cửa hàng: kế toán **tự tính nhẩm** sản lượng tháng rồi xếp bậc cho từng khách buôn; máy **không** tự cộng dồn kg nữa. Thay cho dòng "tự xếp theo số lớn hơn giữa kg tháng trước và tháng này" ở mục 30/11/2026 phía trên.
+- Mức giá: **Giá lẻ** = dưới 100 kg/tháng hoặc khách lẻ; **Buôn bậc 1** = 100 – 499 kg; **Buôn bậc 2** = 500 – 999 kg; **Buôn bậc 3** = từ 1.000 kg mỗi tháng. Mốc lưu ở `price_tiers.min_kg` (sửa được ở "Sửa mốc bậc"); điều kiện "100 – 499" tính từ mốc bậc kế tiếp. Migration đổi tên 3 bậc mặc định "Từ 1 tạ/tháng"… thành "Buôn bậc 1/2/3" (chỉ khi chưa ai sửa tên). Schema `schema:2026-11-30-v2`.
+- `wholesale_customers.price_tier_id`: NULL = giá lẻ (chưa xếp bậc). `pricing.js` `tierOfCustomer` chỉ đọc bậc đã xếp; bỏ `monthlyKg`. `GET /api/admin/wholesale/:id` trả `tier`, `tier_prices` (bỏ `tier_mode`, `month_kg`); `GET /api/admin/prices/customers` trả `price_tier_id`, `tier_name`.
+- Trang Bảng giá: bảng "Mức giá — Điều kiện (kg/tháng)" ở thẻ Bảng giá và thẻ Khách buôn & bậc (in kèm bảng điều kiện); thẻ Khách buôn & bậc chỉ còn ô chọn "Giá lẻ (chưa xếp bậc)" / "Buôn bậc N · điều kiện". Form tạo đơn: "Chưa xếp bậc buôn — tính giá lẻ" khi khách chưa được xếp.
+- Kiểm thử: `test/prices.mjs` 34/34 (mua 1.000 kg vẫn không tự lên bậc; kế toán xếp bậc 1 → 2 → 3 → bỏ bậc, giá đơn đổi theo; nhật ký "Giá lẻ → Buôn bậc 1").
+
 ## Tự kiểm tra an toàn
 
 Có hai nhóm việc: nhóm máy kiểm tra hộ được, và nhóm chỉ chủ cửa hàng kiểm tra được.

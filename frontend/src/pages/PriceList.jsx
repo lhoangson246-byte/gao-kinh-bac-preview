@@ -26,6 +26,25 @@ const dmy = (iso) => (iso ? `${iso.slice(8, 10)}/${iso.slice(5, 7)}/${iso.slice(
 const KIND_LABEL = { retail: 'Giá lẻ (web)', tier: 'Giá buôn', tier_rule: 'Mốc bậc', customer_tier: 'Bậc của khách' };
 const SOURCE_LABEL = { 'bang-gia': 'Bảng giá', 'san-pham': 'Trang Sản phẩm', 'khach-buon': 'Khách buôn' };
 const keyOf = (productId, col) => `${productId}:${col}`;
+// Điều kiện của một bậc theo mốc bậc kế tiếp: "100 – 499 kg/tháng"; bậc cao nhất "từ 1.000 kg/tháng".
+const tierCondition = (tiers, i) => {
+  const next = tiers[i + 1];
+  return next ? `${formatNumber(tiers[i].min_kg)} – ${formatNumber(Math.max(tiers[i].min_kg, next.min_kg - 1))} kg/tháng` : `từ ${formatNumber(tiers[i].min_kg)} kg/tháng`;
+};
+const retailCondition = (tiers) => (tiers.length ? `dưới ${formatNumber(tiers[0].min_kg)} kg/tháng, hoặc khách lẻ` : 'mọi khách');
+
+/** Bảng "Mức giá — Điều kiện (kg/tháng)" như bảng của chủ cửa hàng; kế toán dựa vào đây xếp bậc cho khách. */
+function TierRules({ tiers, className = 'price-rules' }) {
+  return (
+    <table className={className}>
+      <thead><tr><th>Mức giá</th><th>Điều kiện (kg/tháng)</th></tr></thead>
+      <tbody>
+        <tr><td>Giá lẻ</td><td>{retailCondition(tiers)}</td></tr>
+        {tiers.map((t, i) => <tr key={t.id}><td>{t.name}</td><td>{tierCondition(tiers, i)}</td></tr>)}
+      </tbody>
+    </table>
+  );
+}
 
 /** In một phần của trang: đặt nội dung vào thẻ riêng ngoài ứng dụng, chỉ thẻ đó hiện khi in. */
 function PrintPortal({ children, onDone }) {
@@ -159,10 +178,14 @@ function PriceTable({ sheet, onSaved }) {
 
       {tierEdit && <TierEditor tiers={tierEdit} setTiers={setTierEdit} onSaved={onSaved} />}
 
-      <p className="price-rule">
-        <b>Giá lẻ</b> là giá khách thấy trên web và giá bán tại quầy. <b>Giá buôn</b> áp dụng cho đơn khách buôn do cửa hàng tạo, theo tổng kg khách mua trong tháng:
-        {' '}{tiers.map((t) => `${t.name} (≥ ${kg(t.min_kg)})`).join(' · ')}. Ô giá buôn để trống = dùng giá bậc thấp hơn (hoặc giá lẻ).
-      </p>
+      <div className="price-rule price-rule-box">
+        <TierRules tiers={tiers} />
+        <p>
+          <b>Giá lẻ</b> là giá khách thấy trên web và giá bán tại quầy. <b>Giá buôn</b> áp dụng cho đơn khách buôn do cửa hàng tạo, theo bậc
+          kế toán xếp cho từng khách ở thẻ <b>Khách buôn &amp; bậc</b> (kế toán tự tính sản lượng tháng, máy không tự cộng dồn).
+          Ô giá buôn để trống = dùng giá bậc thấp hơn (hoặc giá lẻ).
+        </p>
+      </div>
 
       <div className="table-scroll">
         <table className="data-table price-table">
@@ -170,7 +193,7 @@ function PriceTable({ sheet, onSaved }) {
             <tr>
               <th>Loại hàng</th>
               <th className="num">Giá lẻ (web)</th>
-              {tiers.map((t) => <th key={t.id} className="num">{t.name}<small>≥ {kg(t.min_kg)}/tháng</small></th>)}
+              {tiers.map((t, i) => <th key={t.id} className="num">{t.name}<small>{tierCondition(tiers, i)}</small></th>)}
             </tr>
           </thead>
           <tbody>
@@ -215,7 +238,7 @@ function PriceTable({ sheet, onSaved }) {
               <tr>
                 <th>STT</th><th>Tên hàng</th><th>Đơn vị</th>
                 {printOpts.retail && <th>Giá lẻ</th>}
-                {printTiers.map((t) => <th key={t.id}>Giá buôn<br />{t.name}</th>)}
+                {printTiers.map((t) => <th key={t.id}>{t.name}<br /><small>{tierCondition(tiers, tiers.indexOf(t))}</small></th>)}
               </tr>
             </thead>
             <tbody>
@@ -228,8 +251,8 @@ function PriceTable({ sheet, onSaved }) {
               ))}
             </tbody>
           </table>
-          <p className="price-print-note">Đơn vị tiền: đồng. {printTiers.length > 0 && <>Giá buôn tính theo tổng số kg mua trong tháng: {printTiers.map((t) => `${t.name} (từ ${kg(t.min_kg)})`).join('; ')}. </>}
-            In lúc {formatDateTime(new Date().toISOString())}.</p>
+          <p className="price-print-note">Đơn vị tiền: đồng. In lúc {formatDateTime(new Date().toISOString())}.</p>
+          {printTiers.length > 0 && <TierRules tiers={tiers} className="price-print-table price-print-rules" />}
           <PrintSign />
         </PrintPortal>
       )}
@@ -274,7 +297,7 @@ function TierEditor({ tiers, setTiers, onSaved }) {
   return (
     <section className="price-tier-editor no-print" aria-label="Sửa mốc bậc giá buôn">
       <h3>⚙️ Mốc bậc giá buôn</h3>
-      <p className="route-hint">Khách buôn lên bậc khi tổng kg mua trong tháng (hoặc tháng trước) đạt mốc. Ngừng dùng một bậc thì giá đã nhập của bậc đó vẫn giữ lại.</p>
+      <p className="route-hint">Mốc là số kg/tháng thấp nhất của bậc (bậc 1 từ 100, bậc 2 từ 500 → bậc 1 là 100 – 499 kg). Kế toán dựa vào đây xếp bậc cho khách. Ngừng dùng một bậc thì giá đã nhập của bậc đó vẫn giữ lại; khách đang ở bậc đó tính giá lẻ cho tới khi xếp lại.</p>
       {tiers.map((t, i) => (
         <div key={t.id || `new${i}`} className="price-tier-row">
           <input className="input" value={t.name} maxLength={60} onChange={(e) => patch(i, { name: e.target.value })} aria-label="Tên bậc" placeholder="Tên bậc, vd. Từ 2 tạ/tháng" />
@@ -317,32 +340,31 @@ function CustomerTiers({ onMessage }) {
   };
   if (error && !data) return <p className="alert error" role="alert">{error}</p>;
   if (!data) return <p className="route-hint">Đang tải khách buôn…</p>;
-  const tierName = (id) => data.tiers.find((t) => t.id === id)?.name;
   return (
     <>
       <div className="price-toolbar no-print">
-        <p className="price-rule">Tự xếp bậc: lấy số lớn hơn giữa <b>kg tháng trước</b> và <b>kg tháng này</b> (đơn chưa huỷ). Chưa đạt bậc thấp nhất thì tính giá lẻ. Cố định bậc khi đã thoả thuận giá với khách.</p>
+        <div className="price-rule price-rule-box">
+          <TierRules tiers={data.tiers} />
+          <p>Kế toán <b>tự tính sản lượng tháng</b> của khách rồi chọn mức giá ở cột bên phải — máy không tự cộng dồn kg. Chưa xếp bậc = <b>giá lẻ</b>. Đổi bậc có hiệu lực cho các đơn tạo sau đó và được ghi nhật ký.</p>
+        </div>
         <button type="button" className="btn btn-secondary" onClick={() => setPrinting(true)}>🖨️ In danh sách</button>
       </div>
       {error && <p className="alert error" role="alert">{error}</p>}
       <div className="table-scroll">
         <table className="data-table price-table">
-          <thead><tr><th>Mã</th><th>Khách buôn</th><th className="num">Kg tháng trước</th><th className="num">Kg tháng này</th><th>Bậc đang áp dụng</th><th>Cách xếp bậc</th></tr></thead>
+          <thead><tr><th>Mã</th><th>Khách buôn</th><th>Mức giá đang áp dụng</th></tr></thead>
           <tbody>
             {data.customers.map((c) => (
               <tr key={c.id}>
                 <td data-label="Mã"><b>{c.code}</b></td>
                 <td data-label="Khách buôn">{c.company}<small className="cell-note">{c.contact_name} · {c.phone}</small></td>
-                <td className="num" data-label="Kg tháng trước">{kg(c.last_month_kg)}</td>
-                <td className="num" data-label="Kg tháng này">{kg(c.this_month_kg)}</td>
-                <td data-label="Bậc đang áp dụng"><b>{c.tier_name || 'Giá lẻ (chưa đạt bậc)'}</b>{c.mode === 'fixed' && <small className="cell-note">cố định{c.auto_tier_id !== c.tier_id ? ` · theo kg sẽ là ${tierName(c.auto_tier_id) || 'giá lẻ'}` : ''}</small>}</td>
-                <td data-label="Cách xếp bậc">
+                <td data-label="Mức giá đang áp dụng">
                   {data.can_edit ? (
-                    <select className="input" value={c.price_tier_id || ''} disabled={busyId === c.id} onChange={(e) => setTier(c, e.target.value)} aria-label={`Bậc giá của ${c.company}`}>
-                      <option value="">Tự xếp theo kg</option>
-                      {data.tiers.map((t) => <option key={t.id} value={t.id}>Cố định: {t.name}</option>)}
+                    <select className="input" value={c.price_tier_id || ''} disabled={busyId === c.id} onChange={(e) => setTier(c, e.target.value)} aria-label={`Mức giá của ${c.company}`}>
+                      <option value="">Giá lẻ (chưa xếp bậc)</option>
+                      {data.tiers.map((t, i) => <option key={t.id} value={t.id}>{t.name} · {tierCondition(data.tiers, i)}</option>)}
                     </select>
-                  ) : c.mode === 'fixed' ? 'Cố định' : 'Tự xếp theo kg'}
+                  ) : <b>{c.tier_name || 'Giá lẻ'}</b>}
                 </td>
               </tr>
             ))}
@@ -354,10 +376,10 @@ function CustomerTiers({ onMessage }) {
         <PrintPortal onDone={() => setPrinting(false)}>
           <PrintHeader title="KHÁCH BUÔN VÀ BẬC GIÁ" subtitle={`Ngày ${dmy(todayVN())}`} />
           <table className="price-print-table">
-            <thead><tr><th>STT</th><th>Mã</th><th>Khách buôn</th><th>Kg tháng trước</th><th>Kg tháng này</th><th>Bậc giá</th></tr></thead>
+            <thead><tr><th>STT</th><th>Mã</th><th>Khách buôn</th><th>Người liên hệ</th><th>Mức giá</th></tr></thead>
             <tbody>{data.customers.map((c, i) => (
-              <tr key={c.id}><td>{i + 1}</td><td>{c.code}</td><td className="name">{c.company}</td><td className="num">{kg(c.last_month_kg)}</td><td className="num">{kg(c.this_month_kg)}</td>
-                <td>{c.tier_name || 'Giá lẻ'}{c.mode === 'fixed' ? ' (cố định)' : ''}</td></tr>
+              <tr key={c.id}><td>{i + 1}</td><td>{c.code}</td><td className="name">{c.company}</td><td className="name">{c.contact_name} · {c.phone}</td>
+                <td>{c.tier_name || 'Giá lẻ'}</td></tr>
             ))}</tbody>
           </table>
           <PrintSign />
