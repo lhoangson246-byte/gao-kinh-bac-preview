@@ -41,13 +41,29 @@
   .product-bottom .add-button { min-height: var(--tap); padding: 6px 4px; font-size: .84rem; }
   .card-stepper { grid-template-columns: 40px minmax(0, 1fr) 40px; }
 }
-/* Màn hình nhỏ: hai cột cho chữ và nút đủ to. Từ 481px mới về ba cột. */
+/* Điện thoại (02/12/2026, theo chủ cửa hàng): BA sản phẩm một hàng — thẻ gọn: ảnh vuông, tên 2 dòng, giá, nút thêm / bộ đếm. */
 @media (max-width: 480px) {
-  .product-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
-  .product-body h3 { font-size: .98rem; }
-  .product-price strong { font-size: 1.05rem; }
-  .product-bottom .add-button { font-size: .92rem; }
+  .product-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
+  .product-grid .product-card { border-radius: 10px; }
+  .product-grid .product-body { padding: 6px; }
+  .product-grid .product-body h3 { min-height: 2.4em; margin: 0 0 3px; font-size: .78rem; line-height: 1.2; }
+  .product-grid .points-tag { margin: 0 0 3px; font-size: .56rem; line-height: 1.2; }
+  .product-grid .product-bottom { padding-top: 5px; }
+  .product-grid .product-price { margin-bottom: 5px; }
+  .product-grid .product-price strong { font-size: .84rem; }
+  .product-grid .product-price .was-price { font-size: .6rem; }
+  .product-grid .product-price span { font-size: .56rem; }
+  .product-grid .product-bottom .add-button { min-height: 38px; padding: 4px 2px; font-size: .74rem; }
+  .product-grid .card-stepper { grid-template-columns: 30px minmax(0, 1fr) 30px; min-height: 38px; border-radius: 10px; }
+  .product-grid .card-stepper button { font-size: 1.1rem; }
+  .product-grid .card-stepper b { font-size: .9rem; }
+  .product-grid .card-stepper small { font-size: .5rem; }
+  .product-grid .sale-tag, .product-grid .product-hot, .product-grid .stock-tag { top: 4px; padding: 2px 5px; font-size: .55rem; }
+  .product-grid .sale-tag, .product-grid .product-hot { left: 4px; }
+  .product-grid .stock-tag { right: 4px; }
 }
+/* Máy rất hẹp: thẻ chỉ ~105px — bộ đếm chỉ hiện số (chữ "trong giỏ" bị cắt). */
+@media (max-width: 374px) { .product-grid .card-stepper small { display: none; } }
 
 /* ---------- Giỏ hàng ---------- */
 .cart-item-end > strong { color: var(--green-950); font-size: 1.05rem; font-variant-numeric: tabular-nums; }
