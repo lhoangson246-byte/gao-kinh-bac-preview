@@ -357,7 +357,8 @@ export default function Home() {
       {showHotRow && hotProducts.length > 0 && (
         <section className="catalog-section hot-row-section" aria-label={hotGroup.name}>
           <div className="catalog-heading">
-            <h2>🛒 {hotGroup.name} <i className="hot-badge">HOT</i></h2>
+            {/* Tên nhóm đã có biểu tượng (vd. "🛒 Đi Chợ Hộ - FREESHIP🔥") thì không thêm 🛒 lần nữa. */}
+            <h2>{/^\p{Extended_Pictographic}/u.test(hotGroup.name.trim()) ? '' : '🛒 '}{hotGroup.name} <i className="hot-badge">HOT</i></h2>
             <button type="button" className="link-button" onClick={() => pickGroup(hotGroup.slug)}>{t('home.seeGroup', { n: hotProducts.length })}</button>
           </div>
           <p className="hscroll-hint">{t('home.swipeHint')}</p>

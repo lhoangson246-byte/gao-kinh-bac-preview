@@ -141,8 +141,14 @@
   .product-grid .product-body h3 { font-size: 1.18rem; }
 }
 .hot-row-section { margin-bottom: 8px; }
-.hot-row-section .catalog-heading h2 { display: flex; align-items: center; gap: 8px; }
-.hot-row-section .hot-badge { position: static; font-style: normal; }
+/* Nhãn HOT trong tiêu đề phải có khung định vị riêng (position: relative): vòng gợn sóng ::before/::after dùng inset: 0, nếu
+   nhãn để static thì vòng gợn phóng to theo cả vùng trang và đẩy trang điện thoại rộng ra ~90px (sửa 01/12/2026). */
+.hot-row-section .catalog-heading { flex-wrap: wrap; align-items: center; gap: 4px 12px; }
+.hot-row-section .catalog-heading h2 { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; flex: 1 1 200px; min-width: 0; }
+.hot-row-section .hot-badge { position: relative; top: auto; right: auto; flex: none; font-style: normal; }
+.hot-row-section .catalog-heading .link-button { white-space: nowrap; }
+.hot-row-section { overflow-x: clip; }
+@media (max-width: 560px) { .hot-row-section .catalog-heading h2 { font-size: 1.15rem; } }
 .hscroll-hint { margin: -4px 0 10px; color: var(--muted); font-size: .84rem; }
 .hscroll { position: relative; }
 .hscroll-row { display: grid; grid-auto-flow: column; grid-auto-columns: calc((100% - 3 * 18px) / 4); gap: 18px; overflow-x: auto; overscroll-behavior-x: contain;
