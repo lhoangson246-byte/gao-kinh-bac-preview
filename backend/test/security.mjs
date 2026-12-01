@@ -192,6 +192,21 @@ try {
   check('Vercel: register with Origin but without X-CSRF-Protection rejected 403', noCsrf.status === 403);
   const real = await vercelApp.call('/auth/register', { method: 'POST', body: scriptBody, headers: browser });
   check('Vercel: real browser registration (Origin + CSRF header) still works', real.status === 201);
+  // 02/12/2026: Firefox / Safari gửi "Origin: null" khi trang dùng Referrer-Policy no-referrer — khách không đặt được hàng.
+  const guestBody = { receiver_name: 'Khách Safari', phone: '0961234572', address: 'Số 1 Lý Thái Tổ, Suối Hoa', delivery_area: 'bac-ninh', items: [{ product_id: write.data.product.id, quantity: 1 }] };
+  const nullSame = await vercelApp.call('/orders/guest', { method: 'POST', body: guestBody,
+    headers: { 'X-CSRF-Protection': '1', Origin: 'null', 'Sec-Fetch-Site': 'same-origin', 'X-Forwarded-Proto': 'https' } });
+  check('Vercel: đặt hàng từ chính trang khi trình duyệt gửi Origin: null (Sec-Fetch-Site: same-origin) được nhận', nullSame.status === 201, JSON.stringify(nullSame.data).slice(0, 200));
+  const nullCross = await vercelApp.call('/orders/guest', { method: 'POST', body: { ...guestBody, phone: '0961234573' },
+    headers: { 'X-CSRF-Protection': '1', Origin: 'null', 'Sec-Fetch-Site': 'cross-site', 'X-Forwarded-Proto': 'https' } });
+  check('Vercel: Origin: null từ trang khác / iframe sandbox (cross-site) vẫn bị chặn 403', nullCross.status === 403);
+  const nullBare = await vercelApp.call('/orders/guest', { method: 'POST', body: { ...guestBody, phone: '0961234574' },
+    headers: { 'X-CSRF-Protection': '1', Origin: 'null', 'X-Forwarded-Proto': 'https' } });
+  check('Vercel: Origin: null không kèm Sec-Fetch-Site (script) bị chặn 403', nullBare.status === 403);
+  const noOriginSame = await vercelApp.call('/orders/guest', { method: 'POST', body: { ...guestBody, phone: '0961234575' },
+    headers: { 'X-CSRF-Protection': '1', 'Sec-Fetch-Site': 'same-origin', 'X-Forwarded-Proto': 'https' } });
+  check('Vercel: trình duyệt cũ không gửi Origin nhưng có Sec-Fetch-Site: same-origin được nhận', noOriginSame.status === 201, JSON.stringify(noOriginSame.data).slice(0, 200));
+  check('Referrer-Policy là same-origin (không còn no-referrer)', (nullSame.headers.get('referrer-policy') || '') === 'same-origin', nullSame.headers.get('referrer-policy'));
 
   check('Vercel: client IP comes from the proxy header, not the proxy itself',
     trustedProxy('', { VERCEL: '1' }) === 1 && trustedProxy('', {}) === false

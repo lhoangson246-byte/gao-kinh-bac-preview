@@ -78,8 +78,16 @@ function sameHostOrigin(req, origin) {
   }
 }
 
+/**
+ * 02/12/2026: trang từng gửi "Referrer-Policy: no-referrer"; theo chuẩn Fetch, Firefox / Safari khi đó gửi "Origin: null"
+ * cho yêu cầu POST ngay trên chính trang — máy chủ chặn nhầm nên khách KHÔNG ĐẶT HÀNG được. Sec-Fetch-Site do TRÌNH DUYỆT
+ * tự gắn (trang ngoài và script trong trang không giả được): "same-origin" = yêu cầu đến từ chính trang của cửa hàng.
+ * "Origin: null" từ iframe sandbox / file:// / trang khác thì Sec-Fetch-Site là "cross-site" / "none" nên vẫn bị chặn.
+ */
+const sameOriginFetch = (req) => req.get('sec-fetch-site') === 'same-origin';
+
 export function originAllowed(req, origin) {
-  return !origin || origins.includes(origin) || sameHostOrigin(req, origin);
+  return !origin || origins.includes(origin) || sameHostOrigin(req, origin) || (origin === 'null' && sameOriginFetch(req));
 }
 
 const ON_VERCEL = Boolean(process.env.VERCEL || process.env.VERCEL_ENV);
@@ -98,7 +106,7 @@ export function protectBrowserRequests(req, res, next) {
   if (!originAllowed(req, origin)) return res.status(403).json({ message: 'Nguồn yêu cầu không được phép.' });
   if (!SAFE_METHODS.includes(req.method) && (req.path === '/api' || req.path.startsWith('/api/'))) {
     if (req.get('x-csrf-protection') !== '1') return res.status(403).json({ message: 'Yêu cầu thiếu bảo vệ CSRF.' });
-    if (ON_VERCEL && !origin) return res.status(403).json({ message: 'Nguồn yêu cầu không được phép.' });
+    if (ON_VERCEL && (!origin || origin === 'null') && !sameOriginFetch(req)) return res.status(403).json({ message: 'Nguồn yêu cầu không được phép.' });
   }
   next();
 }

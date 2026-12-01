@@ -44,7 +44,9 @@ app.disable('x-powered-by');
 // Khi chạy sau proxy (Railway, Render, Nginx…) cần bật để rate limit đọc đúng IP thật.
 app.set('trust proxy', trustedProxy(process.env.TRUST_PROXY));
 
-app.use(helmet({ crossOriginResourcePolicy: { policy: 'cross-origin' } }));
+// Referrer-Policy "same-origin" (02/12/2026): không gửi địa chỉ trang ra web khác, nhưng trình duyệt gửi đúng Origin cho
+// yêu cầu trên chính trang ("no-referrer" làm Firefox / Safari gửi Origin: null → bị chặn đặt hàng).
+app.use(helmet({ crossOriginResourcePolicy: { policy: 'cross-origin' }, referrerPolicy: { policy: 'same-origin' } }));
 app.use(protectBrowserRequests);
 app.use(cors((req, callback) => callback(null, {
   origin: originAllowed(req, req.get('origin')), credentials: true,

@@ -2013,6 +2013,13 @@ Thay cho cách sáng 01/12 (Bồ Sơn thiếu thì tự trừ ngay ở cửa hà
 - Trang Kho: ô tồn Nguyễn Cao ghi "giữ … cho đơn". Ô "Thực nhận" khi nhận lệnh chuyển hiểu số kiểu Việt Nam (1.250 = 1250).
 - Migration `schema:2026-12-01-v3`. Test: inventory 87/87, returns 38/38 (đủ luồng: giữ chỗ, chặn giao, quầy không bán phần giữ, lệnh chuyển gắn đơn → nhận → tự trừ, nhập kho tự trừ, huỷ), isolated 281/281.
 
+## 02/12/2026 — Sửa lỗi khách không đặt hàng được (Origin: null)
+
+- Nguyên nhân: trang gửi `Referrer-Policy: no-referrer`; theo chuẩn Fetch, Firefox / Safari khi đó gắn `Origin: null` vào yêu cầu POST ngay trên chính trang. Lớp chống flood (21/11) chỉ nhận Origin đúng tên miền → trả 403 "Nguồn yêu cầu không được phép" cho đặt hàng, đăng nhập, đăng ký trên các trình duyệt này (Chrome máy tính không bị nên kiểm tra không thấy).
+- Sửa: `Referrer-Policy: same-origin` (vercel.json + helmet) — không gửi địa chỉ trang ra web khác, nhưng gửi đúng Origin trong trang. `security.js`: nhận `Origin: null` hoặc thiếu Origin khi trình duyệt gắn `Sec-Fetch-Site: same-origin` (trình duyệt tự gắn, trang ngoài không giả được); `null` từ trang khác / iframe sandbox / script vẫn bị chặn.
+- Test `security.mjs` 97 (thêm 5 kiểm tra Origin: null / Sec-Fetch-Site).
+- Lưu ý vẫn còn quy tắc chống spam: cùng số điện thoại hoặc cùng địa chỉ đang có từ 3 đơn "chờ xác nhận" trong 24 giờ thì đơn mới bị từ chối (429, có câu báo) — `GUEST_SAME_CONTACT_PENDING`.
+
 ## Tự kiểm tra an toàn
 
 Có hai nhóm việc: nhóm máy kiểm tra hộ được, và nhóm chỉ chủ cửa hàng kiểm tra được.
