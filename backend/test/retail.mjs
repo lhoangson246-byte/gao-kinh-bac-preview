@@ -289,7 +289,7 @@ let invoice10k;
   check('Hoá đơn cũ giữ nguyên tên và giá lúc bán',
     detail.data.invoice.items.every((i) => i.product_name && i.price > 0));
 
-  const today = new Date().toISOString().slice(0, 10);
+  const today = new Date(Date.now() + 7 * 3600_000).toISOString().slice(0, 10);   // ngày theo giờ Việt Nam, như máy chủ lọc
   const byDate = await call(`/retail/invoices?from=${today}&to=${today}`, { token: admin });
   check('Lọc hoá đơn theo ngày', byDate.data.invoices.length >= 3, String(byDate.data.invoices.length));
 
