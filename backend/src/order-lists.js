@@ -90,8 +90,12 @@ export function listAdminOrders({ status, from = null, to = null, limit = 30, of
       WHERE s.status = 'accepted' AND s.order_id IN (${rows.map(() => '?').join(',')}) GROUP BY s.order_id, i.product_id
     `).all(...rows.map((r) => r.id))) picked.set(`${r.order_id}:${r.product_id}`, r.q);
   }
+  // Lệnh chuyển Cửa hàng → Kho Bồ Sơn tạo từ thẻ đơn (01/12/2026).
+  const linked = rows.length ? db.prepare(`SELECT id, code, status, order_id FROM stock_transfers WHERE order_id IN (${rows.map(() => '?').join(',')}) ORDER BY id`)
+    .all(...rows.map((r) => r.id)) : [];
   for (const row of rows) {
     row.stock_warnings = [];
+    row.stock_transfers = linked.filter((t) => t.order_id === row.id).map(({ id, code, status }) => ({ id, code, status }));
     if (!['pending', 'confirmed', 'shipping'].includes(row.status)) continue;
     for (const item of items) {
       if (item.order_id !== row.id || !item.product_id) continue;
@@ -101,6 +105,17 @@ export function listAdminOrders({ status, from = null, to = null, limit = 30, of
       const here = warehouse === 'KH_NC' ? p.stock : p.stock_bs;
       // 01/12/2026: kho của đơn thiếu thì phần thiếu đã trừ ngay ở nơi kia (other_qty) — nhắc kế toán gửi lệnh để
       // shipper qua đó lấy, tới khi cửa hàng nhận lệnh. Đơn cũ (trước 01/12) còn cách cũ: kho của đơn bị âm.
+      // 01/12/2026 (tối): phần "chưa trừ kho" — Kho Bồ Sơn hết, chờ chuyển từ cửa hàng về.
+      const pendingQty = Number(item.pending_qty) || 0;
+      if (pendingQty > 0) {
+        const kg = (n) => (p.weight_kg > 0 ? Math.round(n * p.weight_kg * 10) / 10 : null);
+        row.stock_warnings.push({
+          product_id: item.product_id, product_name: item.product_name, unit: item.unit, warehouse, pending: true,
+          short: pendingQty, short_kg: kg(pendingQty), bs_stock: p.stock_bs, bs_kg: kg(Math.max(p.stock_bs, 0)),
+          other_warehouse: 'KH_NC', other_stock: p.stock, other_kg: kg(Math.max(p.stock, 0)), can_fulfill: p.stock_bs >= pendingQty,
+        });
+        continue;
+      }
       const otherQty = Number(item.other_qty) || 0;
       const pickedQty = picked.get(`${row.id}:${item.product_id}`) || 0;
       const short = otherQty > 0 ? Math.round((otherQty - pickedQty) * 1000) / 1000 : here < 0 ? Math.min(item.quantity, -here) : 0;

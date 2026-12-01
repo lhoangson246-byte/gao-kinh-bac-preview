@@ -237,9 +237,11 @@ export default function Delivery() {
               )}
               {order.status === 'confirmed' ? (
                 <div className="delivery-start">
-                  <p>Bấm <b>Bắt đầu</b> để nhận đơn — sau đó mới hiện tên, số điện thoại khách, hàng cần giao và tiền cần thu.</p>
-                  <button type="button" className="btn btn-primary btn-block btn-large" disabled={busyId === order.id} onClick={() => setStatus(order, 'shipping')}>
-                    {busyId === order.id ? 'Đang lưu…' : '🛵 Bắt đầu'}
+                  {order.waiting_stock
+                    ? <p>⏳ <b>Chờ hàng về Kho Bồ Sơn</b> — kho đang chuyển hàng từ Cửa hàng Nguyễn Cao cho đơn này. Hàng về đủ mới bắt đầu giao được.</p>
+                    : <p>Bấm <b>Bắt đầu</b> để nhận đơn — sau đó mới hiện tên, số điện thoại khách, hàng cần giao và tiền cần thu.</p>}
+                  <button type="button" className="btn btn-primary btn-block btn-large" disabled={busyId === order.id || order.waiting_stock} onClick={() => setStatus(order, 'shipping')}>
+                    {busyId === order.id ? 'Đang lưu…' : order.waiting_stock ? '⏳ Chờ hàng về kho' : '🛵 Bắt đầu'}
                   </button>
                 </div>
               ) : (

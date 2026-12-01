@@ -2000,6 +2000,19 @@ Kiểm thử: `npm --prefix backend run test:attendance` (27), `test:profiles` (
   - CHƯA nối với công thức lương có sẵn trong file của chủ cửa hàng (file chưa mở chia sẻ, không đọc được): cần chủ cửa hàng chia sẻ file hoặc cho biết cột công trong bảng lương để trỏ công thức sang trang "Chấm công tháng này".
 - Test: `test/sheets.mjs` 19/19 (Google Sheet giả trên 127.0.0.1 qua `SHEETS_TEST_ENDPOINT` — chỉ nhận địa chỉ 127.0.0.1).
 
+## 01/12/2026 (tối) — Quy trình đơn web: Bồ Sơn hết thì "chưa trừ kho" + lệnh chuyển từ cửa hàng
+
+Thay cho cách sáng 01/12 (Bồ Sơn thiếu thì tự trừ ngay ở cửa hàng). Theo quy trình chủ cửa hàng chốt:
+- **Bồ Sơn còn hàng** → trừ thẳng ở Kho Bồ Sơn.
+- **Bồ Sơn hết** → phần thiếu **không trừ kho** (không âm, không tự trừ cửa hàng): dòng đơn ghi `order_items.pending_qty`, giữ chỗ trên tồn cửa hàng `products.pending_bs` (web hiện `MAX(nc,0)+MAX(bs,0)−pending_bs`; quầy không bán phần đang giữ). Cửa hàng (trừ phần đang giữ) cũng không đủ thì không nhận đơn.
+- **Thẻ đơn (kế toán)**: "⚠️ Kho Bồ Sơn hết — chưa trừ kho 15 kg · cửa hàng còn …", nút **🚚 Tạo lệnh chuyển Cửa hàng → Kho Bồ Sơn** (tạo lệnh chuyển gắn đơn, `stock_transfers.order_id`, cửa hàng trừ ngay như mọi lệnh chuyển). Khi Bồ Sơn bấm **Xác nhận đã nhận đủ** ở trang Kho, máy tự trừ cho đơn (`fulfillPending`), thẻ đơn hết cảnh báo. Nhập kho vào Bồ Sơn cũng tự trừ cho các đơn đang chờ (đơn cũ trước). Nút "✅ Kho Bồ Sơn đã có hàng — trừ kho cho đơn" (`POST /api/admin/inventory/orders/:id/fulfill`) khi hàng về theo đường khác.
+- **Chưa trừ đủ thì chưa giao**: `changeOrderStatus` chặn chuyển sang Đang giao / Hoàn thành; trang shipper hiện "⏳ Chờ hàng về Kho Bồ Sơn" và khoá nút Bắt đầu.
+- Huỷ đơn: phần đã trừ hoàn về đúng kho; phần chưa trừ chỉ bỏ giữ chỗ.
+- Đơn nhân viên chọn xuất từ **Cửa hàng Nguyễn Cao**: trừ thẳng cửa hàng, không đủ thì báo chọn Kho Bồ Sơn / điều chuyển (409).
+- Đơn tạo sáng 01/12 theo cách cũ (`other_qty`, đã trừ ở cửa hàng) vẫn hoàn đúng khi huỷ; lệnh lấy hàng cũ vẫn xử lý được.
+- Trang Kho: ô tồn Nguyễn Cao ghi "giữ … cho đơn". Ô "Thực nhận" khi nhận lệnh chuyển hiểu số kiểu Việt Nam (1.250 = 1250).
+- Migration `schema:2026-12-01-v3`. Test: inventory 87/87, returns 38/38 (đủ luồng: giữ chỗ, chặn giao, quầy không bán phần giữ, lệnh chuyển gắn đơn → nhận → tự trừ, nhập kho tự trừ, huỷ), isolated 281/281.
+
 ## Tự kiểm tra an toàn
 
 Có hai nhóm việc: nhóm máy kiểm tra hộ được, và nhóm chỉ chủ cửa hàng kiểm tra được.

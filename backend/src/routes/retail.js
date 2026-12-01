@@ -444,14 +444,17 @@ router.post('/invoices', (req, res, next) => {
       for (const { product, quantity } of [...lines, ...rewardLines]) sold.set(product.id, (sold.get(product.id) || 0) + quantity);
       if (gift?.product && Number.isInteger(gift.kg)) sold.set(gift.product.id, (sold.get(gift.product.id) || 0) + gift.kg);
       for (const [productId, quantity] of sold) {
-        const ok = moveStock({
+        // Phần đang giữ cho đơn web chờ chuyển về Kho Bồ Sơn (pending_bs) không bán ở quầy (01/12/2026).
+        const p = db.prepare('SELECT name, unit, stock, pending_bs FROM products WHERE id = ?').get(productId);
+        const held = Number(p?.pending_bs) || 0;
+        const left = Math.max(0, Math.round(((Number(p?.stock) || 0) - held) * 1000) / 1000);
+        const ok = quantity <= left && moveStock({
           productId, warehouse: STORE, delta: -quantity, kind: 'counter',
           ref: { type: 'retail_invoice', id: invoiceId, code: invoiceCode(invoiceId) }, actor: req.user,
         });
         if (!ok) {
-          const p = db.prepare('SELECT name, unit, stock FROM products WHERE id = ?').get(productId);
-          const left = Math.max(0, Number(p?.stock) || 0);
-          throw new HttpError(400, `“${p?.name || 'Hàng'}” ở Cửa hàng Nguyễn Cao chỉ còn ${left.toLocaleString('vi-VN', { maximumFractionDigits: 3 })} ${p?.unit || ''} trên máy. Điều chuyển từ Kho Bồ Sơn hoặc kiểm kê lại rồi bán.`, { items: 'Cửa hàng không đủ hàng trên máy.' });
+          const fmt = (n) => n.toLocaleString('vi-VN', { maximumFractionDigits: 3 });
+          throw new HttpError(400, `“${p?.name || 'Hàng'}” ở Cửa hàng Nguyễn Cao chỉ còn ${fmt(left)} ${p?.unit || ''} bán được${held > 0 ? ` (đang giữ ${fmt(held)} cho đơn web chờ chuyển về Kho Bồ Sơn)` : ''}. Điều chuyển từ Kho Bồ Sơn hoặc kiểm kê lại rồi bán.`, { items: 'Cửa hàng không đủ hàng trên máy.' });
         }
       }
       return invoiceId;

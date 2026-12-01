@@ -376,13 +376,15 @@ add('inventory', 'POST', /^\/receipts\/?$/, obj({
   })).min(1).max(300),
 }));
 add('inventory', 'POST', /^\/transfers\/?$/, obj({
-  from: warehouseCode, to: warehouseCode, note,
+  from: warehouseCode, to: warehouseCode, note, order_id: id.optional(),
   items: z.array(obj({ product_id: id, quantity: decimal(0.001, 100_000) })).min(1).max(300),
 }));
 add('inventory', 'POST', /^\/transfers\/[^/]+\/receive\/?$/, obj({
   note, items: z.array(obj({ item_id: id, received: decimal(0, 100_000) })).max(300).optional(),
 }));
 add('inventory', 'POST', /^\/transfers\/[^/]+\/cancel\/?$/, obj({ note }));
+// Trừ ngay phần "chưa trừ kho" của một đơn khi Kho Bồ Sơn đã có hàng (01/12/2026).
+add('inventory', 'POST', /^\/orders\/[^/]+\/fulfill\/?$/, obj({}));
 add('inventory', 'POST', /^\/count\/?$/, obj({
   warehouse: warehouseCode, kind: z.enum(['opening', 'count']).optional(), note,
   items: z.array(obj({ product_id: id, counted: decimal(0, LIMITS.stock) })).min(1).max(1000),

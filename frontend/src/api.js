@@ -164,6 +164,7 @@ export const api = {
   inventoryNewProduct: (body) => request('/admin/inventory/products', { method: 'POST', auth: true, body }),
   inventoryReceive: (body) => request('/admin/inventory/receipts', { method: 'POST', body, auth: true }),
   inventoryTransfer: (body) => request('/admin/inventory/transfers', { method: 'POST', body, auth: true }),
+  inventoryFulfillOrder: (orderId) => request(`/admin/inventory/orders/${orderId}/fulfill`, { method: 'POST', body: {}, auth: true }),
   inventoryTransferReceive: (id, body) => request(`/admin/inventory/transfers/${id}/receive`, { method: 'POST', body, auth: true }),
   inventoryTransferCancel: (id, body) => request(`/admin/inventory/transfers/${id}/cancel`, { method: 'POST', body, auth: true }),
   inventoryCount: (body) => request('/admin/inventory/count', { method: 'POST', body, auth: true }),

@@ -719,3 +719,6 @@ tr.ws-open td { background: var(--green-100); }
 .att-board td.att-over b { color: #2f6b3a; }
 .sheets-steps { margin: 0 0 10px; padding-left: 20px; font-size: .9rem; line-height: 1.5; }
 .sheets-script { width: 100%; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: .78rem; white-space: pre; }
+/* Đơn chờ hàng về Kho Bồ Sơn (01/12/2026 tối) */
+.stock-warn-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 6px; }
+.inv-table small.inv-held { display: block; color: #8a5a00; font-size: .72rem; font-weight: 700; }

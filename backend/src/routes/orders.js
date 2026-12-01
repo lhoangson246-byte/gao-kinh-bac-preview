@@ -15,7 +15,7 @@ import { assertGuestOrderCapacity } from '../abuse.js';
 import { readLocation } from './addresses.js';
 import { promoGiftFor } from '../promotions.js';
 import { attachItems } from '../order-lists.js';
-import { MAIN, ONLINE_STOCK_SQL, STORE, moveStock, onlineWarehouseOf, roundQty, warehouseName } from '../inventory.js';
+import { MAIN, ONLINE_STOCK_SQL, STORE, moveStock, onlineWarehouseOf, roundQty } from '../inventory.js';
 import { loyaltyProfile, refundPoints, spendPoints } from '../loyalty.js';
 import { notifyNewOrder, notifyTransferReported, siteOrigin } from '../push.js';
 import { trackOrder, trackOrdersByPhone } from '../order-tracking.js';
@@ -107,27 +107,42 @@ export function placeOrder({
     );
     const insItem = db.prepare(
       `INSERT INTO order_items (order_id, product_id, product_name, unit, price, quantity, cost_price,
-                                points_per_unit, is_reward, warehouse, other_qty, other_warehouse)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+                                points_per_unit, is_reward, warehouse, pending_qty)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
     );
-    const getStock = db.prepare('SELECT stock, stock_bs FROM products WHERE id = ?');
+    const getStock = db.prepare('SELECT stock, stock_bs, pending_bs FROM products WHERE id = ?');
+    const reserve = db.prepare('UPDATE products SET pending_bs = ROUND(pending_bs + ?, 3) WHERE id = ?');
     // Trừ kho có điều kiện: nếu người khác vừa mua trước thì không dòng nào đổi
     // và cả transaction bị huỷ bỏ, tránh bán vượt tồn kho. Mỗi lần trừ ghi một dòng nhật ký kho.
-    // 01/12/2026: tồn không bao giờ âm — kho của đơn (Kho Bồ Sơn) còn bao nhiêu trừ bấy nhiêu, phần thiếu trừ ngay ở
-    // nơi kia (Cửa hàng Nguyễn Cao); tổng hai nơi không đủ thì không nhận. Trả về { otherQty, otherWarehouse } hoặc false.
+    // 01/12/2026 (tối) — quy trình chủ cửa hàng chốt: đơn trừ ở Kho Bồ Sơn. Bồ Sơn còn bao nhiêu trừ bấy nhiêu; phần
+    // thiếu KHÔNG trừ (không âm, không tự trừ cửa hàng) mà ghi "chưa trừ kho" (pending_qty) và giữ chỗ trên tồn Cửa hàng
+    // Nguyễn Cao (pending_bs) để web / quầy không bán trùng. Kế toán tạo lệnh chuyển Cửa hàng → Bồ Sơn trên thẻ đơn;
+    // Bồ Sơn nhận hàng thì máy tự trừ cho đơn. Cửa hàng (trừ phần đang giữ) không đủ thì không nhận đơn.
+    // Đơn nhân viên chọn xuất ở Cửa hàng Nguyễn Cao: trừ thẳng ở cửa hàng, không đủ thì không nhận.
+    // Trả về { pendingQty } hoặc false.
     const whOf = (product) => warehouse || onlineWarehouseOf(product);
     const takeStock = (product, quantity, orderId) => {
       const wh = whOf(product);
-      const other = wh === MAIN ? STORE : MAIN;
       const row = getStock.get(product.id);
-      const at = (code) => Math.max(0, Number(code === MAIN ? row?.stock_bs : row?.stock) || 0);
-      const fromHere = roundQty(Math.min(quantity, at(wh)));
-      const rest = roundQty(quantity - fromHere);
-      if (rest > at(other)) return false;
+      const nc = Math.max(0, Number(row?.stock) || 0);
+      const bs = Math.max(0, Number(row?.stock_bs) || 0);
+      const held = Number(row?.pending_bs) || 0;
       const base = { productId: product.id, kind: wholesaleCustomerId ? 'order_wholesale' : 'order', ref: { type: 'order', id: orderId, code: orderCode(orderId) }, actor: stockActor };
-      if (fromHere > 0 && !moveStock({ ...base, warehouse: wh, delta: -fromHere })) return false;
-      if (rest > 0 && !moveStock({ ...base, warehouse: other, delta: -rest, note: `${warehouseName(wh)} thiếu — lấy phần còn lại ở ${warehouseName(other)}` })) return false;
-      return { otherQty: rest, otherWarehouse: rest > 0 ? other : null };
+      const fmt = (n) => Math.max(0, roundQty(n)).toLocaleString('vi-VN', { maximumFractionDigits: 3 });
+      if (wh !== MAIN) {
+        if (quantity > roundQty(nc - held)) {
+          return { error: `“${product.name}” ở Cửa hàng Nguyễn Cao chỉ còn ${fmt(nc - held)} ${product.unit}${held > 0 ? ' (phần còn lại đang giữ cho đơn web)' : ''}. Chọn xuất từ Kho Bồ Sơn hoặc điều chuyển trước.` };
+        }
+        return moveStock({ ...base, warehouse: wh, delta: -quantity }) ? { pendingQty: 0 } : false;
+      }
+      const fromBs = roundQty(Math.min(quantity, bs));
+      const rest = roundQty(quantity - fromBs);
+      if (rest > roundQty(nc - held)) {
+        return { error: `“${product.name}” chỉ còn ${fmt(bs + nc - held)} ${product.unit} (Kho Bồ Sơn ${fmt(bs)}, cửa hàng ${fmt(nc - held)} còn bán được).` };
+      }
+      if (fromBs > 0 && !moveStock({ ...base, warehouse: MAIN, delta: -fromBs })) return false;
+      if (rest > 0) reserve.run(rest, product.id);
+      return { pendingQty: rest };
     };
 
     const lines = [];
@@ -148,7 +163,7 @@ export function placeOrder({
       }
       // Web bán theo TỔNG hai nơi (24/11/2026); đơn trừ ở kho của sản phẩm / kho nhân viên chọn, kho đó thiếu thì
       // vẫn nhận đơn và thẻ đơn báo kế toán điều chuyển.
-      const available = Math.floor(Math.max(product.stock + product.stock_bs, 0));
+      const available = Math.floor(Math.max(Math.max(product.stock, 0) + Math.max(product.stock_bs, 0) - (product.pending_bs || 0), 0));
       if (available < quantity) {
         throw new HttpError(400, `“${product.name}” chỉ còn ${available} ${product.unit}.`);
       }
@@ -221,20 +236,21 @@ export function placeOrder({
 
     for (const { product, quantity } of lines) {
       const changed = takeStock(product, quantity, orderId);
+      if (changed?.error) throw new HttpError(409, changed.error);
       if (!changed) {
         throw new HttpError(409, `“${product.name}” vừa được mua hết. Vui lòng thử lại.`);
       }
       insItem.run(orderId, product.id, product.name, product.unit, product.price, quantity,
-        product.cost_price ?? 0, product.points_per_unit ?? null, 0, whOf(product), changed.otherQty, changed.otherWarehouse);
+        product.cost_price ?? 0, product.points_per_unit ?? null, 0, whOf(product), changed.pendingQty);
     }
     for (const { product, quantity } of rewardLines) {
       const changed = takeStock(product, quantity, orderId);
-      if (!changed) {
+      if (!changed || changed.error) {
         throw new HttpError(409, `Quà “${product.name}” vừa hết hàng. Vui lòng chọn quà khác.`);
       }
       // Quà ghi giá 0 nhưng giữ giá vốn để báo cáo lãi không bị thổi phồng.
       insItem.run(orderId, product.id, product.name, product.unit, 0, quantity,
-        product.cost_price ?? 0, 0, 1, whOf(product), changed.otherQty, changed.otherWarehouse);
+        product.cost_price ?? 0, 0, 1, whOf(product), changed.pendingQty);
     }
 
     // Quà khuyến mãi theo đợt (ví dụ 20/10: mỗi 15kg gạo tặng 1kg nếp, tối đa 3kg). Máy chủ tự
@@ -244,14 +260,15 @@ export function placeOrder({
     if (gift) {
       const insGift = db.prepare(
         `INSERT INTO order_items (order_id, product_id, product_name, unit, price, quantity, cost_price,
-                                  points_per_unit, is_reward, promo, warehouse, other_qty, other_warehouse)
-         VALUES (?, ?, ?, ?, 0, ?, ?, 0, 0, ?, ?, ?, ?)`
+                                  points_per_unit, is_reward, promo, warehouse, pending_qty)
+         VALUES (?, ?, ?, ?, 0, ?, ?, 0, 0, ?, ?, ?)`
       );
-      const stocked = gift.product && takeStock(gift.product, gift.kg, orderId);
+      const took = gift.product && takeStock(gift.product, gift.kg, orderId);
+      const stocked = took && !took.error ? took : null;
       insGift.run(orderId, stocked ? gift.product.id : null,
         gift.product?.name || gift.choice.name, gift.product?.unit || 'kg', gift.kg,
         gift.product?.cost_price ?? 0, gift.promo.code, stocked ? whOf(gift.product) : null,
-        stocked ? stocked.otherQty : 0, stocked ? stocked.otherWarehouse : null);
+        stocked ? stocked.pendingQty : 0);
     }
 
     // Hồ sơ khách theo số điện thoại: tên, địa chỉ, định vị mới nhất (18/11/2026).
@@ -608,7 +625,7 @@ export { guestAccountId, normalizeItems };
 export function restoreStockForOrder(orderId, actor = null) {
   const order = db.prepare('SELECT code, warehouse, points_used, points_phone FROM orders WHERE id = ?').get(orderId);
   const items = db
-    .prepare('SELECT product_id, quantity, warehouse, other_qty, other_warehouse FROM order_items WHERE order_id = ?')
+    .prepare('SELECT id, product_id, quantity, warehouse, other_qty, other_warehouse, pending_qty FROM order_items WHERE order_id = ?')
     .all(orderId);
   // Hàng trả về đúng kho đã xuất của từng dòng (đơn cũ chưa ghi kho từng dòng thì theo kho của đơn), có ghi nhật ký kho.
   // Phần đã lấy ở nơi kia (01/12/2026, Bồ Sơn thiếu → lấy ở cửa hàng) trả về nơi kia.
@@ -616,8 +633,14 @@ export function restoreStockForOrder(orderId, actor = null) {
     if (!item.product_id) continue;
     const main = item.warehouse || order?.warehouse || 'KH_NC';
     const otherQty = Number(item.other_qty) || 0;
+    const pendingQty = Number(item.pending_qty) || 0;
     const ref = { type: 'order', id: orderId, code: order?.code };
-    const back = roundQty(item.quantity - otherQty);
+    // Phần "chưa trừ kho" (01/12/2026 tối) chưa từng trừ: không hoàn, chỉ bỏ giữ chỗ.
+    if (pendingQty > 0) {
+      db.prepare('UPDATE products SET pending_bs = MAX(0, ROUND(pending_bs - ?, 3)) WHERE id = ?').run(pendingQty, item.product_id);
+      db.prepare('UPDATE order_items SET pending_qty = 0 WHERE id = ?').run(item.id);
+    }
+    const back = roundQty(item.quantity - otherQty - pendingQty);
     if (back > 0) moveStock({ productId: item.product_id, warehouse: main, delta: back, kind: 'order_cancel', ref, actor });
     if (otherQty > 0) moveStock({ productId: item.product_id, warehouse: item.other_warehouse || (main === MAIN ? STORE : MAIN), delta: otherQty, kind: 'order_cancel', ref, actor });
   }

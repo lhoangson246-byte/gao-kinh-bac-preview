@@ -7,8 +7,8 @@ import { HttpError, cleanText, toInteger } from '../validate.js';
 import { LIMITS, PRODUCT_CATEGORY_CODES, localDate } from '../constants.js';
 import { writeAdminAudit } from '../audit.js';
 import {
-  LOW_STOCK_AT, MAIN, MOVEMENT_GROUPS, MOVEMENT_KINDS, STORE, WAREHOUSES, inTransitByProduct, isWarehouse,
-  moveStock, pickupCode, receiptCode, roundQty, stockColumn, stockStatus, toQty, transferCode, warehouseName,
+  LOW_STOCK_AT, MAIN, MOVEMENT_GROUPS, MOVEMENT_KINDS, STORE, WAREHOUSES, fulfillPending, inTransitByProduct, isWarehouse,
+  moveStock, pendingOfOrder, pickupCode, receiptCode, roundQty, stockColumn, stockStatus, toQty, transferCode, warehouseName,
 } from '../inventory.js';
 
 /**
@@ -44,7 +44,7 @@ function overview() {
   };
   // Thứ tự riêng của bảng tồn (stock_sort, kéo thả ở trang Kho); chưa xếp thì theo thứ tự trên web.
   const products = db.prepare(`
-    SELECT id, sku, name, unit, weight_kg, is_active, stock, stock_bs, online_warehouse FROM products
+    SELECT id, sku, name, unit, weight_kg, is_active, stock, stock_bs, pending_bs, online_warehouse FROM products
     ORDER BY stock_sort IS NULL, stock_sort, sort_order, id
   `).all().map((p) => {
     const transit = moving.get(p.id);
@@ -52,6 +52,8 @@ function overview() {
       id: p.id, sku: p.sku || null, name: p.name, unit: p.unit, weight_kg: p.weight_kg || 0, is_active: p.is_active,
       stock_nc: p.stock, stock_bs: p.stock_bs, total: p.stock + p.stock_bs, online: p.online_warehouse === STORE ? STORE : MAIN,
       moving_to_nc: transit?.[STORE] || 0, moving_to_bs: transit?.[MAIN] || 0,
+      // Đang giữ cho đơn web chờ chuyển về Kho Bồ Sơn (01/12/2026).
+      pending_bs: Number(p.pending_bs) || 0,
     };
     addTotal(STORE, row.stock_nc, row.weight_kg);
     addTotal(MAIN, row.stock_bs, row.weight_kg);
@@ -84,7 +86,8 @@ const receiptsList = (req, where = '', args = [], limit = 30) => withItems(
   'stock_receipt_items', 'receipt_id', { hideCost: !can(req.user, 'products.manage') },
 );
 const transfersList = (where = '', args = [], limit = 50) => withItems(
-  db.prepare(`SELECT * FROM stock_transfers ${where} ORDER BY (status = 'in_transit') DESC, id DESC LIMIT ?`).all(...args, limit),
+  db.prepare(`SELECT t.*, o.code AS order_code FROM stock_transfers t LEFT JOIN orders o ON o.id = t.order_id
+    ${where.replace(/\b(status|id|order_id)\b/g, 't.$1')} ORDER BY (t.status = 'in_transit') DESC, t.id DESC LIMIT ?`).all(...args, limit),
   'stock_transfer_items', 'transfer_id',
 );
 
@@ -391,6 +394,8 @@ router.post('/receipts', allow('inventory.receive'), (req, res, next) => {
           }
           insItem.run(id, product.id, product.name, product.unit, warehouse, quantity, line.cost);
           moveStock({ productId, warehouse, delta: quantity, kind: 'receipt', ref: { type: 'receipt', id, code }, note: detail, actor });
+          // Nhập vào Kho Bồ Sơn: trừ luôn cho các đơn đang chờ hàng về Bồ Sơn (01/12/2026).
+          if (warehouse === MAIN) fulfillPending({ productId, limit: quantity, actor, note: `Hàng về Kho Bồ Sơn theo phiếu nhập ${code}` });
         }
         // Khai giá nhập trên phiếu thì cập nhật luôn giá nhập của sản phẩm (như nút Nhập kho cũ).
         if (line.cost != null) db.prepare('UPDATE products SET cost_price = ? WHERE id = ?').run(line.cost, productId);
@@ -425,6 +430,12 @@ router.post('/transfers', allow('inventory.transfer'), (req, res, next) => {
       throw new HttpError(400, 'Chọn kho xuất và kho nhận khác nhau.', { from: 'Chọn chiều chuyển.' });
     }
     const note = cleanText(req.body.note, LIMITS.note);
+    // Lệnh chuyển tạo từ thẻ đơn (01/12/2026): Bồ Sơn nhận hàng thì trừ luôn phần "chưa trừ kho" của đơn đó.
+    const orderId = req.body.order_id ? toInteger(req.body.order_id, { min: 1 }) : null;
+    if (orderId) {
+      const o = db.prepare('SELECT status FROM orders WHERE id = ?').get(orderId);
+      if (!o || !['pending', 'confirmed', 'shipping'].includes(o.status)) throw new HttpError(400, 'Đơn này đã kết thúc hoặc không còn.', { order_id: 'Đơn không còn xử lý.' });
+    }
     const wanted = new Map();
     for (const row of Array.isArray(req.body.items) ? req.body.items : []) {
       const productId = toInteger(row?.product_id, { min: 1 });
@@ -437,8 +448,8 @@ router.post('/transfers', allow('inventory.transfer'), (req, res, next) => {
     const actor = actorOf(req);
     const transferId = db.transaction(() => {
       const id = db.prepare(`
-        INSERT INTO stock_transfers (from_warehouse, to_warehouse, note, created_by, actor_name) VALUES (?, ?, ?, ?, ?)
-      `).run(from, to, note, actor.id, actor.full_name).lastInsertRowid;
+        INSERT INTO stock_transfers (from_warehouse, to_warehouse, note, created_by, actor_name, order_id) VALUES (?, ?, ?, ?, ?, ?)
+      `).run(from, to, note, actor.id, actor.full_name, orderId).lastInsertRowid;
       const code = transferCode(id);
       db.prepare('UPDATE stock_transfers SET code = ? WHERE id = ?').run(code, id);
       const column = stockColumn(from);
@@ -516,6 +527,12 @@ router.post('/transfers/:id/receive', allow('inventory.transfer'), (req, res, ne
           note: missing > 0 ? `Nhận ${received}/${item.quantity}, thiếu ${missing}` : `Nhận đủ từ ${warehouseName(transfer.from_warehouse)}`,
           actor,
         });
+        // Hàng về Kho Bồ Sơn: trừ ngay phần "chưa trừ kho" — đơn gắn với lệnh trước, còn dư thì cho đơn chờ cũ nhất.
+        if (transfer.to_warehouse === MAIN && received > 0) {
+          const note2 = `Hàng về Kho Bồ Sơn theo lệnh ${transfer.code}`;
+          const first = transfer.order_id ? fulfillPending({ orderId: transfer.order_id, productId: item.product_id, limit: received, actor, note: note2 }) : 0;
+          if (received - first > 0) fulfillPending({ productId: item.product_id, limit: roundQty(received - first), actor, note: note2 });
+        }
       }
     })();
     const [transfer] = transfersList('WHERE id = ?', [transferId], 1);
@@ -610,6 +627,24 @@ router.post('/count', allow('inventory.count'), (req, res, next) => {
         ? `Đã cập nhật tồn ${warehouseName(warehouse)} cho ${changes.length} loại hàng.`
         : 'Số đếm được khớp với số trên máy, không có gì thay đổi.',
     });
+  } catch (err) { next(err); }
+});
+
+/**
+ * POST /api/admin/inventory/orders/:id/fulfill — trừ ngay phần "chưa trừ kho" của đơn khi Kho Bồ Sơn đã có hàng
+ * (nhập kho, kiểm kê, lệnh chuyển không gắn đơn…). Bồ Sơn còn thiếu thì trừ được bao nhiêu trừ bấy nhiêu.
+ */
+router.post('/orders/:id/fulfill', allow('orders.manage', 'inventory.transfer'), (req, res, next) => {
+  try {
+    const orderId = toInteger(req.params.id, { min: 1 });
+    const order = orderId && db.prepare('SELECT id, code, status FROM orders WHERE id = ?').get(orderId);
+    if (!order) throw new HttpError(404, 'Không tìm thấy đơn hàng.');
+    const actor = actorOf(req);
+    const done = db.transaction(() => fulfillPending({ orderId, actor, note: 'Trừ kho cho đơn (bấm trên thẻ đơn)' }))();
+    const left = pendingOfOrder(orderId);
+    if (!done && left > 0) throw new HttpError(400, 'Kho Bồ Sơn vẫn chưa có hàng cho đơn này. Tạo lệnh chuyển từ Cửa hàng Nguyễn Cao hoặc nhập kho trước.');
+    if (done) writeAdminAudit(req, { action: 'fulfill', entityType: 'order', entityId: orderId, after: { code: order.code, fulfilled: done, left } });
+    res.json({ fulfilled: done, left, message: left > 0 ? `Đã trừ ${done} ở Kho Bồ Sơn, còn thiếu ${left}.` : `Đã trừ đủ hàng cho đơn ${order.code} ở Kho Bồ Sơn — giao được rồi.` });
   } catch (err) { next(err); }
 });
 

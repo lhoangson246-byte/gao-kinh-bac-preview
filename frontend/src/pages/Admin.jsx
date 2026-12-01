@@ -752,8 +752,8 @@ export default function Admin() {
                   )}
                   {orders.some((o) => o.stock_warnings?.length) && (
                     <div className="alert warning stock-warn-banner" role="status">
-                      ⚠️ Có <strong>{orders.filter((o) => o.stock_warnings?.length).length} đơn</strong> đang thiếu hàng ở kho xuất (web bán theo tổng cửa hàng + kho).
-                      Điều chuyển hàng sang hoặc để shipper qua cửa hàng lấy. <Link to="/quan-tri/kho">Mở trang Kho</Link>
+                      ⚠️ Có <strong>{orders.filter((o) => o.stock_warnings?.length).length} đơn</strong> đang chờ hàng vì Kho Bồ Sơn đã hết (chưa trừ kho, chưa giao được).
+                      Bấm <b>Tạo lệnh chuyển Cửa hàng → Kho Bồ Sơn</b> ngay trên thẻ đơn; Bồ Sơn nhận hàng xong máy tự trừ cho đơn. <Link to="/quan-tri/kho">Mở trang Kho</Link>
                     </div>
                   )}
                   {(transferPending > 0 || transferOnly) && (
@@ -851,10 +851,14 @@ export default function Admin() {
                                     // Kho xuất hết món này (25/11/2026): báo ngay ở dòng sản phẩm.
                                     const short = order.stock_warnings?.find((w) => w.product_name === item.product_name);
                                     return <li key={item.id} className={short ? 'item-short' : ''}><span>{item.product_name}{!!item.is_reward && <span className="gift-tag">Quà đổi điểm</span>}{item.promo && <span className="gift-tag promo">Quà khuyến mãi{item.product_id ? '' : ' · giao tay'}</span>}<small>{item.quantity} {item.unit}</small>
-                                      {short && <small className="item-short-note">⚠️ {WH_NAME[short.warehouse]} {short.taken ? 'thiếu' : 'hết — thiếu'} {short.short_kg != null ? `${fmtKg(short.short_kg)} kg` : `${fmtKg(short.short)} ${short.unit}`}{short.taken ? ` — đã trừ ở ${WH_NAME[short.other_warehouse]}` : ''} · cửa hàng còn {short.other_kg != null ? `${fmtKg(short.other_kg)} kg` : fmtKg(short.other_stock)}</small>}</span><strong>{formatVND(item.price * item.quantity)}</strong></li>;
+                                      {short && <small className="item-short-note">⚠️ {short.pending
+  ? <>Kho Bồ Sơn hết — <b>chưa trừ kho {short.short_kg != null ? `${fmtKg(short.short_kg)} kg` : `${fmtKg(short.short)} ${short.unit}`}</b></>
+  : <>{WH_NAME[short.warehouse]} {short.taken ? 'thiếu' : 'hết — thiếu'} {short.short_kg != null ? `${fmtKg(short.short_kg)} kg` : `${fmtKg(short.short)} ${short.unit}`}{short.taken ? ` — đã trừ ở ${WH_NAME[short.other_warehouse]}` : ''}</>}
+  {' '}· cửa hàng còn {short.other_kg != null ? `${fmtKg(short.other_kg)} kg` : fmtKg(short.other_stock)}</small>}</span><strong>{formatVND(item.price * item.quantity)}</strong></li>;
                                   })}
                                 </ul>
-                                {order.stock_warnings?.length > 0 && <StockWarning order={order} canAct={canManageOrders} onOpen={() => setPickupFor(order)} />}
+                                {order.stock_warnings?.length > 0 && <StockWarning order={order} canAct={canManageOrders} canTransfer={can('inventory.transfer')} onOpen={() => setPickupFor(order)}
+                                                                                   onDone={(message) => { notify(message); reload({ refreshProducts: false }); }} />}
                                 <OrderPickups pickups={order.pickups} />
                                 {(order.discount > 0 || order.shipping_fee > 0) && (
                                   <>
@@ -1135,8 +1139,48 @@ const fmtKg = (v) => String(v).replace('.', ',');
  * Kho xuất của đơn đang thiếu hàng (24/11/2026): web bán theo tổng hai nơi nên đơn vẫn được nhận. Báo kế toán
  * điều chuyển từ nơi kia sang, hoặc để shipper qua cửa hàng lấy sau khi điều chuyển đúng số lượng.
  */
-function StockWarning({ order, canAct, onOpen }) {
+/**
+ * Cảnh báo thiếu hàng trên thẻ đơn. 01/12/2026 (tối): Kho Bồ Sơn hết thì phần thiếu "chưa trừ kho" — kế toán bấm tạo lệnh
+ * chuyển Cửa hàng Nguyễn Cao → Kho Bồ Sơn ngay tại đây; Bồ Sơn xác nhận nhận hàng thì máy tự trừ cho đơn, rồi mới giao.
+ */
+function StockWarning({ order, canAct, canTransfer, onOpen, onDone }) {
+  const [busy, setBusy] = useState(false);
   const warnings = order.stock_warnings;
+  const pending = warnings.filter((w) => w.pending);
+  const moving = (order.stock_transfers || []).filter((t) => t.status === 'in_transit');
+  const run = async (fn) => {
+    setBusy(true);
+    try { onDone((await fn()).message); } catch (err) { onDone(`⚠️ ${err.message}`); } finally { setBusy(false); }
+  };
+  if (pending.length) {
+    const amount = (w) => (w.short_kg != null ? `${fmtKg(w.short_kg)} kg` : `${fmtKg(w.short)} ${w.unit}`);
+    const storeShort = pending.filter((w) => w.other_stock < w.short);
+    const createTransfer = () => {
+      if (!window.confirm(`Tạo lệnh chuyển từ Cửa hàng Nguyễn Cao sang Kho Bồ Sơn cho đơn ${order.code}:\n${pending.map((w) => `• ${w.product_name}: ${amount(w)}`).join('\n')}\n\nCửa hàng bị trừ ngay khi tạo lệnh; Kho Bồ Sơn bấm "Xác nhận đã nhận đủ" thì máy tự trừ cho đơn.`)) return;
+      run(() => api.inventoryTransfer({ from: 'KH_NC', to: 'KH_BS', order_id: order.id, note: `Chuyển cho đơn ${order.code}`,
+        items: pending.map((w) => ({ product_id: w.product_id, quantity: w.short })) }));
+    };
+    return (
+      <div className="stock-warn" role="alert">
+        <b>⚠️ Kho Bồ Sơn đã hết {pending.length} món của đơn này — chưa trừ kho, chưa giao được</b>
+        <small>
+          {moving.length
+            ? <>🚚 Đã tạo lệnh chuyển {moving.map((t) => t.code).join(', ')} từ Cửa hàng Nguyễn Cao — chờ Kho Bồ Sơn bấm <b>Xác nhận đã nhận đủ</b> ở trang Kho; nhận xong máy tự trừ cho đơn rồi giao.</>
+            : storeShort.length
+              ? <>Cửa hàng Nguyễn Cao cũng không đủ ({storeShort.map((w) => w.product_name).join(', ')}). Nhập hàng về Kho Bồ Sơn — nhập xong máy tự trừ cho đơn.</>
+              : <>Cửa hàng Nguyễn Cao còn hàng: tạo lệnh chuyển sang Kho Bồ Sơn, Bồ Sơn nhận xong máy tự trừ cho đơn rồi ship đi.</>}
+        </small>
+        <div className="stock-warn-actions">
+          {canTransfer && !moving.length && !storeShort.length && (
+            <button type="button" className="btn btn-primary" disabled={busy} onClick={createTransfer}>🚚 Tạo lệnh chuyển Cửa hàng → Kho Bồ Sơn</button>
+          )}
+          {(canAct || canTransfer) && pending.some((w) => w.bs_stock > 0) && (
+            <button type="button" className="btn btn-secondary" disabled={busy} onClick={() => run(() => api.inventoryFulfillOrder(order.id))}>✅ Kho Bồ Sơn đã có hàng — trừ kho cho đơn</button>
+          )}
+        </div>
+      </div>
+    );
+  }
   const where = WH_NAME[warnings[0].warehouse];
   const waiting = order.pickups?.some((p) => p.status === 'requested');
   return (

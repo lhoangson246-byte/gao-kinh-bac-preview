@@ -36,7 +36,8 @@ export const onlineWarehouseOf = () => MAIN;
  * (cột "Bán web từ", mặc định Kho Bồ Sơn) hoặc kho nhân viên chọn khi tạo đơn; kho đó thiếu thì vẫn nhận đơn
  * (tồn kho đó âm) và thẻ đơn báo kế toán điều chuyển từ nơi kia sang / để shipper qua cửa hàng lấy.
  */
-export const onlineStockSql = (prefix = '') => `(${prefix}stock + ${prefix}stock_bs)`;
+// 01/12/2026: trừ phần hàng đang giữ cho đơn chờ chuyển về Kho Bồ Sơn (pending_bs) — không bán trùng.
+export const onlineStockSql = (prefix = '') => `(MAX(${prefix}stock, 0) + MAX(${prefix}stock_bs, 0) - ${prefix}pending_bs)`;
 export const ONLINE_STOCK_SQL = onlineStockSql();
 
 export const isWarehouse = (code) => Object.hasOwn(COLUMN, code);
@@ -150,6 +151,41 @@ export function stockStatus({ stock_nc: nc, stock_bs: bs, moving_to_nc: toNc = 0
   if (total <= LOW_STOCK_AT) return { level: 'yellow', code: 'low', label: 'Sắp hết' };
   return { level: 'green', code: 'ok', label: 'Đủ hàng' };
 }
+
+/**
+ * Trừ phần "chưa trừ kho" của các đơn ở Kho Bồ Sơn khi Bồ Sơn đã có hàng (01/12/2026). Gọi BÊN TRONG transaction.
+ * - `orderId`: chỉ đơn đó (lệnh chuyển gắn với đơn, nút "Trừ kho ngay"); không có thì các đơn chờ theo thứ tự cũ trước.
+ * - `productId` / `limit`: chỉ loại hàng đó, tối đa bao nhiêu (số vừa nhận về).
+ * Trả về số đã trừ. Đơn đã huỷ / đã xong thì bỏ qua.
+ */
+export function fulfillPending({ orderId = null, productId = null, limit = Infinity, actor = null, note = null }) {
+  const where = ["i.pending_qty > 0", "o.status IN ('pending', 'confirmed', 'shipping')"];
+  const args = [];
+  if (orderId) { where.push('i.order_id = ?'); args.push(orderId); }
+  if (productId) { where.push('i.product_id = ?'); args.push(productId); }
+  const lines = db.prepare(`SELECT i.id, i.order_id, i.product_id, i.pending_qty, o.code FROM order_items i JOIN orders o ON o.id = i.order_id
+    WHERE ${where.join(' AND ')} ORDER BY i.order_id, i.id`).all(...args);
+  const getBs = db.prepare('SELECT stock_bs FROM products WHERE id = ?');
+  const setLine = db.prepare(`UPDATE order_items SET pending_qty = ROUND(pending_qty - ?, ${QTY_DECIMALS}) WHERE id = ?`);
+  const setProduct = db.prepare(`UPDATE products SET pending_bs = MAX(0, ROUND(pending_bs - ?, ${QTY_DECIMALS})) WHERE id = ?`);
+  let done = 0;
+  for (const line of lines) {
+    if (!line.product_id) continue;
+    const bs = Math.max(0, Number(getBs.get(line.product_id)?.stock_bs) || 0);
+    const take = roundQty(Math.min(line.pending_qty, bs, limit - done));
+    if (take <= 0) continue;
+    if (!moveStock({ productId: line.product_id, warehouse: MAIN, delta: -take, kind: 'order', ref: { type: 'order', id: line.order_id, code: line.code },
+      note: note || 'Trừ kho cho đơn khi hàng đã về Kho Bồ Sơn', actor })) continue;
+    setLine.run(take, line.id);
+    setProduct.run(take, line.product_id);
+    done = roundQty(done + take);
+    if (done >= limit) break;
+  }
+  return done;
+}
+
+/** Tổng số còn chưa trừ kho của một đơn (đơn chưa được giao khi còn số này). */
+export const pendingOfOrder = (orderId) => Number(db.prepare('SELECT COALESCE(SUM(pending_qty), 0) AS q FROM order_items WHERE order_id = ?').get(orderId)?.q) || 0;
 
 export const receiptCode = (id) => `NK${String(id).padStart(6, '0')}`;
 export const transferCode = (id) => `DC${String(id).padStart(6, '0')}`;

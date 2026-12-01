@@ -76,6 +76,10 @@ router.get('/orders', async (req, res, next) => {
     WHERE i.order_id IN (${orders.map(() => '?').join(',')}) AND i.other_qty > 0 AND i.other_warehouse = 'KH_NC' ORDER BY i.id
   `).all(...orders.map((o) => o.id)) : [];
   for (const order of orders) order.store_take = takeRows.filter((r) => r.order_id === order.id);
+  // Đơn còn hàng "chưa trừ kho" (Kho Bồ Sơn hết, chờ chuyển về) thì chưa bắt đầu giao được (01/12/2026).
+  const pendRows = orders.length ? db.prepare(`SELECT order_id, SUM(pending_qty) AS q FROM order_items
+    WHERE order_id IN (${orders.map(() => '?').join(',')}) GROUP BY order_id`).all(...orders.map((o) => o.id)) : [];
+  for (const order of orders) order.waiting_stock = (pendRows.find((r) => r.order_id === order.id)?.q || 0) > 0;
   const active = orders.filter((o) => ['confirmed', 'shipping'].includes(o.status) && o.fulfillment !== 'pickup');
   await ensureOrderPoints(active, { max: 6, budgetMs: 4000 });
   // Vừa giao xong một đơn (trong 2 tiếng) thì tính tiếp từ chỗ đó; không thì từ kho.

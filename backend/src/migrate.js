@@ -1506,6 +1506,17 @@ if (!db.prepare('SELECT 1 FROM app_migrations WHERE name = ?').get(deleteTestOrd
     if (!icols.includes('other_qty')) db.exec('ALTER TABLE order_items ADD COLUMN other_qty REAL NOT NULL DEFAULT 0');
     if (!icols.includes('other_warehouse')) db.exec('ALTER TABLE order_items ADD COLUMN other_warehouse TEXT');
   }
+  // 01/12/2026 (tối): đơn trừ Kho Bồ Sơn mà Bồ Sơn hết thì KHÔNG trừ phần thiếu (không âm, không tự trừ cửa hàng) — ghi
+  // "chưa trừ kho" trên dòng đơn (pending_qty) và giữ chỗ trên tồn cửa hàng (products.pending_bs). Kế toán tạo lệnh chuyển
+  // Cửa hàng → Bồ Sơn ngay trên thẻ đơn (stock_transfers.order_id); Bồ Sơn nhận hàng thì máy trừ cho đơn rồi mới giao.
+  {
+    const pcols = db.prepare('PRAGMA table_info(products)').all().map((c) => c.name);
+    if (!pcols.includes('pending_bs')) db.exec('ALTER TABLE products ADD COLUMN pending_bs REAL NOT NULL DEFAULT 0');
+    const icols = db.prepare('PRAGMA table_info(order_items)').all().map((c) => c.name);
+    if (!icols.includes('pending_qty')) db.exec('ALTER TABLE order_items ADD COLUMN pending_qty REAL NOT NULL DEFAULT 0');
+    const tcols = db.prepare('PRAGMA table_info(stock_transfers)').all().map((c) => c.name);
+    if (!tcols.includes('order_id')) db.exec('ALTER TABLE stock_transfers ADD COLUMN order_id INTEGER REFERENCES orders(id) ON DELETE SET NULL');
+  }
   // 01/12/2026: sửa tồn ÂM còn từ trước (đơn web trừ Bồ Sơn khi kho hết, quầy bán quá số trên máy). Một nơi âm mà nơi
   // kia còn hàng thì lấy bù từ nơi kia (đúng như cách trừ mới); không còn gì để bù thì đưa về 0. Mỗi lần sửa ghi một dòng
   // nhật ký kho "Sửa tồn âm cũ". Chạy lại vô hại: chỉ đụng tới dòng còn âm.

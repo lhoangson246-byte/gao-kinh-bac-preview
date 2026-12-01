@@ -25,6 +25,13 @@ export function changeOrderStatus(orderId, status, { guard, within, actor = null
     if (!ALLOWED_TRANSITIONS[current.status]?.includes(status)) {
       throw new HttpError(400, `Không thể chuyển đơn từ “${current.status}” sang “${status}”.`);
     }
+    // 01/12/2026: đơn còn hàng "chưa trừ kho" (Kho Bồ Sơn hết) thì chưa giao — chuyển hàng về Bồ Sơn trước.
+    if (['shipping', 'completed'].includes(status)) {
+      const pending = Number(db.prepare('SELECT COALESCE(SUM(pending_qty), 0) AS q FROM order_items WHERE order_id = ?').get(current.id)?.q) || 0;
+      if (pending > 0) {
+        throw new HttpError(400, 'Đơn còn hàng chưa trừ kho vì Kho Bồ Sơn đã hết. Kế toán tạo lệnh chuyển từ Cửa hàng Nguyễn Cao về Kho Bồ Sơn; Bồ Sơn nhận hàng xong mới giao được.');
+      }
+    }
 
     // Chỉ đổi khi trạng thái vẫn đúng như lúc đọc — hai request cùng huỷ
     // một đơn thì chỉ một request hoàn kho.

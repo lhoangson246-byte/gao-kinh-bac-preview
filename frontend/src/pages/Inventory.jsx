@@ -6,7 +6,7 @@ import StaffNav from '../components/StaffNav.jsx';
 import { DashboardSkeleton } from '../components/Skeleton.jsx';
 import useDragReorder from '../components/useDragReorder.js';
 import {
-  CountForm, MAIN, ReceiptForm, STORE, TransferForm, WAREHOUSE_NAME, WAREHOUSE_SHORT, amountText, formatQty,
+  CountForm, MAIN, ReceiptForm, STORE, TransferForm, WAREHOUSE_NAME, WAREHOUSE_SHORT, amountText, formatQty, parseQty,
 } from '../components/InventoryForms.jsx';
 
 export const INVENTORY_PERMISSIONS = ['inventory.view', 'inventory.receive', 'inventory.transfer', 'inventory.count'];
@@ -37,7 +37,8 @@ function TransferCard({ transfer, canAct, onDone, products = [] }) {
   // Lệnh chuyển hiện và đếm theo kg (24/11/2026); số gửi lên máy chủ vẫn là số bao / túi.
   const weightOf = (item) => products.find((p) => p.id === item.product_id)?.weight_kg || 0;
   const toKg = (item, units) => Math.round(units * weightOf(item) * 1000) / 1000;
-  const fromInput = (item, value) => { const n = Number(String(value).replace(',', '.')); const w = weightOf(item); return w > 0 ? Math.round((n / w) * 1000) / 1000 : n; };
+  // Gõ kiểu Việt Nam: 1.250 = một nghìn hai trăm năm mươi, 12,5 = mười hai phẩy năm (01/12/2026).
+  const fromInput = (item, value) => { const n = parseQty(value); const w = weightOf(item); return w > 0 ? Math.round((n / w) * 1000) / 1000 : n; };
   const shown = (item, units) => amountText({ weight_kg: weightOf(item), unit: item.unit }, units);
   const [counting, setCounting] = useState(false);
   const [received, setReceived] = useState({});
@@ -316,7 +317,7 @@ export default function Inventory() {
                           </td>
                           <td data-label="Tên"><strong>{p.name}</strong> <small className="muted">{p.unit}{p.is_active ? '' : ' · đang ẩn'}</small></td>
                           {showNc && showBs && <td data-label="Tổng tồn" className="inv-num inv-total-col"><strong>{amountText(p, p.total)}</strong></td>}
-                          {showNc && <td data-label="Tồn Nguyễn Cao" className={`inv-num${p.stock_nc < 0 ? ' inv-neg' : p.stock_nc <= data.low_stock_at ? ' inv-low' : ''}`}>{amountText(p, p.stock_nc)}</td>}
+                          {showNc && <td data-label="Tồn Nguyễn Cao" className={`inv-num${p.stock_nc < 0 ? ' inv-neg' : p.stock_nc <= data.low_stock_at ? ' inv-low' : ''}`}>{amountText(p, p.stock_nc)}{p.pending_bs > 0 && <small className="inv-held" title="Giữ cho đơn web đang chờ chuyển về Kho Bồ Sơn">giữ {amountText(p, p.pending_bs)} cho đơn</small>}</td>}
                           {showBs && <td data-label="Tồn Bồ Sơn" className={`inv-num${p.stock_bs < 0 ? ' inv-neg' : p.stock_bs <= data.low_stock_at ? ' inv-low' : ''}`}>{amountText(p, p.stock_bs)}</td>}
                           <td data-label="Đang chuyển" className={`inv-num${moving > 0 ? '' : ' inv-none-mobile'}`}>
                             {moving > 0 ? <span className="inv-moving">{amountText(p, moving)}{showNc && showBs ? ` ➔ ${p.moving_to_nc ? WAREHOUSE_SHORT[STORE] : WAREHOUSE_SHORT[MAIN]}` : ''}</span> : '—'}
@@ -342,9 +343,10 @@ export default function Inventory() {
                 </table>
               </div>
               <p className="field-help">
-                Khách thấy trên web <b>tổng tồn</b> cửa hàng + kho. Tồn <b>không bao giờ âm</b> (chỉ 0 hoặc số dương, được lẻ). Đơn khách đặt online trừ ở <b>Kho Bồ Sơn</b>;
-                Bồ Sơn thiếu thì phần thiếu trừ ngay ở <b>Cửa hàng Nguyễn Cao</b>, thẻ đơn nhắc kế toán gửi lệnh để shipper qua cửa hàng lấy. Bán tại quầy trừ ở Cửa hàng
-                Nguyễn Cao và không bán quá số trên máy (thiếu thì điều chuyển từ Bồ Sơn hoặc kiểm kê). Số âm còn lại từ trước: kiểm kê lại để về đúng hàng thật.
+                Khách thấy trên web <b>tổng tồn</b> cửa hàng + kho (trừ phần đang giữ cho đơn). Tồn <b>không bao giờ âm</b> (chỉ 0 hoặc số dương, được lẻ).
+                Đơn khách đặt online trừ thẳng ở <b>Kho Bồ Sơn</b>; Bồ Sơn hết thì phần đó <b>chưa trừ kho</b> và được giữ chỗ trên tồn cửa hàng — thẻ đơn báo kế toán
+                tạo <b>lệnh chuyển Cửa hàng → Bồ Sơn</b>; Bồ Sơn bấm "Xác nhận đã nhận đủ" (hoặc nhập kho vào Bồ Sơn) thì máy tự trừ cho đơn, rồi mới giao.
+                Bán tại quầy trừ ở Cửa hàng Nguyễn Cao, không bán quá số trên máy và không bán phần đang giữ cho đơn web.
                 "Sắp hết" khi tổng còn từ {data.low_stock_at} trở xuống.
               </p>
             </section>
