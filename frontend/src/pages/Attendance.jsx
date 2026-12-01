@@ -173,7 +173,9 @@ function MonthBoard({ month, monthPicker, selfId, isAdmin, onSaved }) {
           {win.open
             ? <>🟢 Đang mở chấm công ngày <b>{data.today.slice(8)}/{data.today.slice(5, 7)}</b>, đóng lúc 24h00 hôm nay.</>
             : <>🔒 Chưa tới giờ chấm công. Bảng mở lúc <b>17h00</b> hôm nay và đóng lúc 24h00.</>}
-          {win.owner_override && <> Chủ cửa hàng vẫn sửa được ngày cũ để đính chính.</>}
+          {win.owner_override
+            ? <> Bạn là chủ cửa hàng (admin): sửa được cả ngày đã hết hạn để đính chính. Kế toán / quản lý chỉ chấm được ngày hôm nay từ 17h00 tới 24h00.</>
+            : <> Ngày đã qua 24h00 bị <b>khoá</b> — chỉ chủ cửa hàng (admin) sửa được.</>}
         </p>
       )}
       {data && (
