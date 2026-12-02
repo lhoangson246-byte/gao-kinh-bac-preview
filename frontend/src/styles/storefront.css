@@ -37,7 +37,7 @@
   .product-price { margin-bottom: 7px; }
   .product-price strong { font-size: .98rem; }
   .product-price .was-price { font-size: .68rem; }
-  .product-price span { font-size: .66rem; }
+  .product-price span { font-size: .8rem; font-weight: 600; }
   .product-bottom .add-button { min-height: var(--tap); padding: 6px 4px; font-size: .84rem; }
   .card-stepper { grid-template-columns: 40px minmax(0, 1fr) 40px; }
 }
@@ -52,7 +52,7 @@
   .product-grid .product-price { margin-bottom: 5px; }
   .product-grid .product-price strong { font-size: .84rem; }
   .product-grid .product-price .was-price { font-size: .6rem; }
-  .product-grid .product-price span { font-size: .56rem; }
+  .product-grid .product-price span { font-size: .7rem; font-weight: 600; }
   .product-grid .product-bottom .add-button { min-height: 38px; padding: 4px 2px; font-size: .74rem; }
   .product-grid .card-stepper { grid-template-columns: 30px minmax(0, 1fr) 30px; min-height: 38px; border-radius: 10px; }
   .product-grid .card-stepper button { font-size: 1.1rem; }
@@ -195,7 +195,7 @@
   .hscroll-row .product-price { margin-bottom: 5px; }
   .hscroll-row .product-price strong { font-size: .84rem; }
   .hscroll-row .product-price .was-price { font-size: .6rem; }
-  .hscroll-row .product-price span { font-size: .56rem; }
+  .hscroll-row .product-price span { font-size: .7rem; font-weight: 600; }
   .hscroll-row .product-bottom .add-button { width: 100%; min-height: 38px; padding: 4px 2px; font-size: .74rem; }
   .hscroll-row .card-stepper { grid-template-columns: 30px minmax(0, 1fr) 30px; min-height: 38px; border-radius: 10px; }
   .hscroll-row .card-stepper button { font-size: 1.1rem; }
@@ -207,3 +207,8 @@
 }
 @media (max-width: 374px) { .hscroll-row .card-stepper small { display: none; } }
 @media (prefers-reduced-motion: reduce) { .hscroll-row { scroll-behavior: auto; } }
+
+/* Đơn vị bán ("/ túi 5kg", "/ kg") to và rõ hơn (02/12/2026). */
+.product-price span { font-size: .9rem; font-weight: 600; }
+@media (max-width: 560px) { .product-price span { font-size: .8rem; } }
+@media (max-width: 480px) { :is(.product-grid, .hscroll-row) .product-price span { font-size: .7rem; } }

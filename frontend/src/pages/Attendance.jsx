@@ -178,7 +178,8 @@ function MonthBoard({ month, monthPicker, selfId, isAdmin, onSaved }) {
             : <> Ngày đã qua 24h00 bị <b>khoá</b> — chỉ chủ cửa hàng (admin) sửa được.</>}
         </p>
       )}
-      {data && (
+      {/* Ghi chú công tính lương / Google Sheet: chỉ chủ cửa hàng (admin) thấy (02/12/2026). */}
+      {data && isAdmin && (
         <div className="att-sheet">
           <span>
             <b>Công tính lương:</b> trên {data.pay_rule?.threshold ?? 27} công/tháng thì phần vượt ×{String(data.pay_rule?.over_rate ?? 1.5).replace('.', ',')}.{' '}
