@@ -1559,8 +1559,8 @@ if (!db.prepare('SELECT 1 FROM app_migrations WHERE name = ?').get(deleteTestOrd
   // (chưa có giá nào — kế toán nhập tay, sửa được mốc). Bản đầu đặt tên "Từ 1 tạ/tháng"…: đổi tên nếu chưa ai sửa.
   if (!db.prepare('SELECT 1 FROM price_tiers LIMIT 1').get()) {
     const addTier = db.prepare('INSERT INTO price_tiers (name, min_kg) VALUES (?, ?)');
-    addTier.run('Buôn bậc 1', 100);
-    addTier.run('Buôn bậc 2', 500);
+    addTier.run('Buôn bậc 1 (nhà hàng)', 100);
+    addTier.run('Buôn bậc 2 (đại lý)', 500);
     addTier.run('Buôn bậc 3', 1000);
   }
   {
@@ -1568,6 +1568,9 @@ if (!db.prepare('SELECT 1 FROM app_migrations WHERE name = ?').get(deleteTestOrd
     rename.run('Buôn bậc 1', 'Từ 1 tạ/tháng', 100);
     rename.run('Buôn bậc 2', 'Từ 5 tạ/tháng', 500);
     rename.run('Buôn bậc 3', 'Từ 1 tấn/tháng', 1000);
+    // 02/12/2026: ghi chú loại khách cho từng bậc (theo chủ cửa hàng): bậc 1 nhà hàng, bậc 2 đại lý — chỉ khi chưa ai sửa tên.
+    rename.run('Buôn bậc 1 (nhà hàng)', 'Buôn bậc 1', 100);
+    rename.run('Buôn bậc 2 (đại lý)', 'Buôn bậc 2', 500);
   }
 
   db.prepare('INSERT OR IGNORE INTO app_migrations (name) VALUES (?)').run(SCHEMA_VERSION);

@@ -1,6 +1,7 @@
 import { lazy, Suspense, useEffect } from 'react';
 import { Routes, Route, useLocation, useNavigate } from 'react-router-dom';
 import Mascot from './components/Mascot.jsx';
+import Splash from './components/Splash.jsx';
 
 // Không che form khi khách đang điền đặt hàng hoặc đăng nhập. Giỏ hàng và tra cứu đơn có lời hướng dẫn riêng.
 const MASCOT_HIDDEN = ['/dat-hang', '/dat-nhanh', '/dang-nhap', '/dang-ky'];
@@ -143,6 +144,8 @@ export default function App() {
 
   return (
     <>
+      {/* Màn hình chào khi khách mở link (02/12/2026): logo → shipper + "Giao hàng tại thành phố Bắc Ninh". */}
+      <Splash />
       <a className="skip-link" href="#noi-dung">{t('nav.skip')}</a>
       <Navbar />
       <ShopNotices />

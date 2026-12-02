@@ -2020,6 +2020,14 @@ Thay cho cách sáng 01/12 (Bồ Sơn thiếu thì tự trừ ngay ở cửa hà
 - Test `security.mjs` 97 (thêm 5 kiểm tra Origin: null / Sec-Fetch-Site).
 - Lưu ý vẫn còn quy tắc chống spam: cùng số điện thoại hoặc cùng địa chỉ đang có từ 3 đơn "chờ xác nhận" trong 24 giờ thì đơn mới bị từ chối (429, có câu báo) — `GUEST_SAME_CONTACT_PENDING`.
 
+## 02/12/2026 — Màn hình chào, ghi chú bậc buôn, sửa trang chủ chậm trên điện thoại
+
+- **Màn hình chào** (`components/Splash.jsx`): khách mở link → logo (1,3 giây) → anh shipper thuyền rồng (`/shipper.webp`) + "Giao hàng tại thành phố Bắc Ninh" + "⚡ Giao trong ngày" + hai dòng gạo lẻ / khu công nghiệp (2 giây) → mờ dần. Một lần mỗi phiên (`sessionStorage gao_splash_seen`), chạm để bỏ qua, chỉ ở trang khách. Chữ vi/en/zh (`splash.sameDay`, `splash.skip`).
+- **Bậc buôn có ghi chú**: migration đổi tên "Buôn bậc 1" → "Buôn bậc 1 (nhà hàng)", "Buôn bậc 2" → "Buôn bậc 2 (đại lý)" khi chưa ai sửa tên (`schema:2026-12-02-v1`).
+- **Trang chủ điện thoại bị đơ**: hàng "Đi chợ hộ" (`ScrollRow`) có useEffect không deps đặt state mới mỗi lần vẽ → vẽ lại vô tận (CPU 100%, bấm Giỏ hàng không chuyển trang). Nhãn HOT nhấp nháy bằng box-shadow và chấm banner đổi width cũng bắt vẽ lại mỗi khung hình → đổi sang transform/opacity. Tải sẵn Cart / QuickCheckout / Checkout lúc rảnh. CPU khi đứng yên trên web thật ~100% → ~11%.
+- Điện thoại: lưới 3 sản phẩm / hàng; hàng "Đi chợ hộ" mỗi thẻ 1/3 màn hình. Chữ đơn vị dưới giá to hơn. Ghi chú "Công tính lương" ở Chấm công chỉ admin thấy.
+- Referrer-Policy `same-origin` + nhận `Origin: null` khi `Sec-Fetch-Site: same-origin` (Safari/Firefox không đặt hàng được) — xem mục 02/12 phía trên.
+
 ## Tự kiểm tra an toàn
 
 Có hai nhóm việc: nhóm máy kiểm tra hộ được, và nhóm chỉ chủ cửa hàng kiểm tra được.
