@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { api, formatNumber, formatVND, salePercent } from '../api';
 import { useCart } from '../context/CartContext.jsx';
@@ -45,16 +45,21 @@ function stockLabel(product, t, unit) {
 function ScrollRow({ children, label, prevLabel, nextLabel }) {
   const ref = useRef(null);
   const [edge, setEdge] = useState({ start: true, end: false });
-  const update = () => {
+  // Chỉ đổi state khi mép trái / phải thật sự đổi. (02/12/2026: trước đây mỗi lần vẽ lại đều tạo object mới trong một
+  // useEffect không có danh sách phụ thuộc → vẽ lại vô tận, điện thoại "đơ", bấm sang Giỏ hàng không chuyển trang.)
+  const update = useCallback(() => {
     const el = ref.current;
     if (!el) return;
-    setEdge({ start: el.scrollLeft <= 4, end: el.scrollLeft + el.clientWidth >= el.scrollWidth - 4 });
-  };
+    const start = el.scrollLeft <= 4;
+    const end = el.scrollLeft + el.clientWidth >= el.scrollWidth - 4;
+    setEdge((cur) => (cur.start === start && cur.end === end ? cur : { start, end }));
+  }, []);
+  const count = Array.isArray(children) ? children.length : 1;
   useEffect(() => {
     update();
     window.addEventListener('resize', update);
     return () => window.removeEventListener('resize', update);
-  });
+  }, [update, count]);
   const go = (dir) => ref.current?.scrollBy({ left: dir * ref.current.clientWidth * 0.85, behavior: 'smooth' });
   return (
     <div className="hscroll">
