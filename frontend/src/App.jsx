@@ -56,7 +56,18 @@ const ADMIN_TITLES = {
   '/quan-tri/kho': 'Kho hàng',
 };
 
+// Tải sẵn trang Giỏ hàng / Đặt nhanh / Đặt hàng lúc trình duyệt rảnh (02/12/2026): chạm "Giỏ hàng" / "Xem giỏ" là mở ngay,
+// không phải chờ tải thêm tệp qua mạng điện thoại.
+function usePrefetchCheckout() {
+  useEffect(() => {
+    const load = () => { import('./pages/Cart.jsx'); import('./pages/QuickCheckout.jsx'); import('./pages/Checkout.jsx'); };
+    const idle = window.requestIdleCallback ? window.requestIdleCallback(load, { timeout: 4000 }) : window.setTimeout(load, 2500);
+    return () => (window.cancelIdleCallback ? window.cancelIdleCallback(idle) : window.clearTimeout(idle));
+  }, []);
+}
+
 export default function App() {
+  usePrefetchCheckout();
   const location = useLocation();
   const navigate = useNavigate();
   const { t } = useI18n();
