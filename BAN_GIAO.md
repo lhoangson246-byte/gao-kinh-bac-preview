@@ -2034,6 +2034,11 @@ Thay cho cách sáng 01/12 (Bồ Sơn thiếu thì tự trừ ngay ở cửa hà
 - **Cột Thanh toán** (bảng đơn và thẻ đơn): nhãn màu — 💵 Tiền mặt xanh lá, 🏦 Chuyển khoản xanh dương, 📒 Công nợ cam đỏ (`.pay-tag`).
 - **Bảng giá**: hàng không phải gạo (nhóm Thực phẩm khô, hoặc tên trứng / mì / miến / bún / kê / đậu…, trừ tên bắt đầu bằng Gạo / Nếp / Sén) gom vào dòng "🧺 Hàng khác (không phải gạo)" — bấm mới mở; đang tìm thì tự mở.
 
+## 03/12/2026 — Logo mới, kiểm kê kho ghi nhật ký cả dòng khớp số
+
+- **Logo mới** (bát cơm + bông lúa + chữ "GẠO KINH BẮC", ảnh gốc 208×227 px chủ cửa hàng gửi): thay `logo-mark.png` (chỉ phần hình, bỏ chữ — logo tròn trên thanh menu, đầu trang quản trị, ảnh thay thế khi sản phẩm chưa có ảnh), `logo-full.png` (màn hình chào, thẻ bo góc nền kem), `icon-192.png`, `icon-512.png`, `icon-maskable-512.png` (icon app / tab trình duyệt). Nền kem `#f9f3ea` lấy đúng màu nền ảnh gốc. `badge-96.png` (biểu tượng nhỏ trên thông báo, một màu) và `og.png` (ảnh khi chia sẻ link) giữ nguyên. Service worker lên `gao-kinh-bac-v7` để máy đã cài app lấy icon mới. Ảnh gốc nhỏ nên trên màn hình nét cao logo màn hình chào hơi mờ — có bản gốc lớn hơn (≥ 1000 px, tốt nhất nền trong suốt) thì thay lại các tệp trên.
+- **Kiểm kê kho**: đã kiểm tra trên trình duyệt (admin, nhập theo kg): lưu xong tồn ở bảng kho đổi ngay, số khách thấy trên web đổi theo, nhật ký kho có dòng "Kiểm kê" ghi người kiểm, số chênh (+112,5 kg / −62,5 kg) và tồn sau đó. Bổ sung: dòng có gõ số mà **khớp** số trên máy giờ cũng được lưu vào nhật ký ("±0 kg (khớp)", ghi chú "Đếm khớp số trên máy") để biết ai đã kiểm lúc nào; trước đây dòng khớp bị bỏ qua và nếu mọi dòng đều khớp thì không lưu được. Nút lưu ghi "Lưu kiểm kê (N dòng, M thay đổi)". Máy chủ: mọi dòng đều qua `moveStock` trong cùng transaction; tồn đổi giữa chừng (không trừ được) thì trả 409 và không lưu gì.
+
 ## Tự kiểm tra an toàn
 
 Có hai nhóm việc: nhóm máy kiểm tra hộ được, và nhóm chỉ chủ cửa hàng kiểm tra được.

@@ -15,7 +15,7 @@ const LOG_GROUPS = [['', 'Mọi việc'], ['in', 'Nhập kho'], ['transfer', 'Đ
 const fold = (value) => String(value || '').normalize('NFD').replace(/\p{M}/gu, '').replace(/[đĐ]/g, 'd').toLowerCase();
 const signed = (n) => `${n > 0 ? '+' : n < 0 ? '−' : ''}${formatQty(Math.abs(n))}`;
 /** Nhật ký kho quy ra kg (24/11/2026): "+20 kg → tồn 3.000 kg"; hàng không có khối lượng giữ đơn vị của nó. */
-const signedAmount = (line) => `${line.quantity > 0 ? '+' : line.quantity < 0 ? '−' : ''}${amountText(line, Math.abs(line.quantity))}`;
+const signedAmount = (line) => `${line.quantity > 0 ? '+' : line.quantity < 0 ? '−' : '±'}${amountText(line, Math.abs(line.quantity))}${line.quantity === 0 ? ' (khớp)' : ''}`;
 const kgText = (total) => `${formatQty(Math.round(total?.kg || 0))} kg`;
 
 /** Gộp các dòng nhật ký liền nhau của cùng một phiếu (một phiếu nhập nhiều loại gạo là một việc). */

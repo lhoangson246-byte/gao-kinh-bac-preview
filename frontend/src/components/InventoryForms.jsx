@@ -371,18 +371,20 @@ export function CountForm({ products, initialWarehouse = STORE, onSaved, onClose
   const [mode, setMode] = useState('kg');
   const countedUnits = (p) => toUnits(p, counted[p.id], mode);
   const inMode = (p, units) => (mode === 'kg' && canKg(p) ? `${formatQty(round3(units * p.weight_kg))} kg` : `${formatQty(units)} ${unitWord(p)}`);
-  const changes = products
-    .filter((p) => /\d/.test(counted[p.id] ?? '') && countedUnits(p) !== stockOf(p, warehouse))
-    .map((p) => ({ product_id: p.id, counted: countedUnits(p) }));
+  // Mọi dòng có gõ số đều được lưu vào nhật ký (03/12/2026); dòng khác số trên máy thì sửa tồn.
+  const typed = products.filter((p) => /\d/.test(counted[p.id] ?? ''));
+  const changes = typed.filter((p) => countedUnits(p) !== stockOf(p, warehouse));
 
   const save = async (event) => {
     event.preventDefault();
-    if (!changes.length) { setError('Chưa có dòng nào khác với số trên máy. Gõ số đếm được vào ô của loại hàng cần sửa.'); return; }
-    if (!window.confirm(`Cập nhật tồn ${WAREHOUSE_NAME[warehouse]} cho ${changes.length} loại hàng theo số vừa đếm?`)) return;
+    if (!typed.length) { setError('Chưa gõ số đếm được. Gõ số vào ô của loại hàng vừa đếm.'); return; }
+    const same = typed.length - changes.length;
+    const ask = [changes.length && `cập nhật tồn ${changes.length} loại hàng theo số vừa đếm`, same && `ghi ${same} loại khớp số trên máy`].filter(Boolean).join(' và ');
+    if (!window.confirm(`Kiểm kê ${WAREHOUSE_NAME[warehouse]}: ${ask}. Tất cả ghi vào nhật ký kho. Lưu?`)) return;
     setBusy(true);
     setError('');
     try {
-      onSaved(await api.inventoryCount({ warehouse, kind, note: note.trim() || null, items: changes }));
+      onSaved(await api.inventoryCount({ warehouse, kind, note: note.trim() || null, items: typed.map((p) => ({ product_id: p.id, counted: countedUnits(p) })) }));
     } catch (err) { setError(err.message); } finally { setBusy(false); }
   };
 
@@ -433,10 +435,10 @@ export function CountForm({ products, initialWarehouse = STORE, onSaved, onClose
           </tbody>
         </table>
       </div>
-      <p className="field-help">Gõ số đếm được ({mode === 'kg' ? 'kg' : 'bao / túi'}): dấu chấm phân nghìn (1.250 = một nghìn hai trăm năm mươi), dấu phẩy là phần lẻ (12,5). Số không được âm. Chỉ những dòng có gõ số và khác số trên máy mới được lưu; lưu xong tồn ở bảng kho và số khách thấy trên web đổi ngay. Mỗi dòng ghi vào nhật ký kho kèm tên người kiểm.</p>
+      <p className="field-help">Gõ số đếm được ({mode === 'kg' ? 'kg' : 'bao / túi'}): dấu chấm phân nghìn (1.250 = một nghìn hai trăm năm mươi), dấu phẩy là phần lẻ (12,5). Số không được âm. Dòng nào có gõ số đều được ghi vào nhật ký kho kèm tên người kiểm (khớp số trên máy thì ghi "±0 · khớp"); dòng lệch thì tồn ở bảng kho và số khách thấy trên web đổi ngay.</p>
       {error && <p className="alert error" role="alert">{error}</p>}
       <div className="form-actions">
-        <button className="btn btn-primary" disabled={busy}>{busy ? 'Đang lưu…' : `Lưu kiểm kê${changes.length ? ` (${changes.length} dòng thay đổi)` : ''}`}</button>
+        <button className="btn btn-primary" disabled={busy}>{busy ? 'Đang lưu…' : `Lưu kiểm kê${typed.length ? ` (${typed.length} dòng${changes.length !== typed.length ? `, ${changes.length} thay đổi` : ''})` : ''}`}</button>
         <button type="button" className="btn btn-secondary" onClick={onClose}>Huỷ</button>
       </div>
     </FormShell>

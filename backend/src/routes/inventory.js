@@ -602,30 +602,35 @@ router.post('/count', allow('inventory.count'), (req, res, next) => {
 
     const actor = actorOf(req);
     const column = stockColumn(warehouse);
-    const changes = db.transaction(() => {
+    // Mọi dòng đã đếm đều vào nhật ký kho (03/12/2026), kể cả dòng khớp số trên máy (ghi "±0 · khớp") để biết
+    // ai đã kiểm, lúc nào. Dòng lệch thì sửa tồn ngay trong cùng transaction.
+    const { changes, matched } = db.transaction(() => {
       const getProduct = db.prepare(`SELECT id, name, ${column} AS current FROM products WHERE id = ?`);
       const changed = [];
+      const same = [];
       for (const [productId, countedQty] of wanted) {
         const product = getProduct.get(productId);
         if (!product) throw new HttpError(400, 'Có loại hàng không còn trong danh sách. Vui lòng tải lại trang.');
         const delta = roundQty(countedQty - product.current);
-        if (!delta) continue;
-        moveStock({ productId, warehouse, delta, kind, note, actor, strict: false });
-        changed.push({ product: product.name, before: product.current, after: countedQty });
+        const lineNote = delta ? note : [note, 'Đếm khớp số trên máy'].filter(Boolean).join(' · ');
+        if (!moveStock({ productId, warehouse, delta, kind, note: lineNote, actor })) {
+          throw new HttpError(409, `Tồn ${product.name} vừa thay đổi trong lúc kiểm. Vui lòng tải lại trang rồi lưu lại.`);
+        }
+        (delta ? changed : same).push({ product: product.name, before: product.current, after: countedQty });
       }
-      return changed;
+      return { changes: changed, matched: same };
     })();
-    if (changes.length) {
-      writeAdminAudit(req, {
-        action: kind === 'opening' ? 'opening_stock' : 'count_stock', entityType: 'warehouse', entityId: warehouse,
-        after: { warehouse, note, changes },
-      });
-    }
+    writeAdminAudit(req, {
+      action: kind === 'opening' ? 'opening_stock' : 'count_stock', entityType: 'warehouse', entityId: warehouse,
+      after: { warehouse, note, changes, matched: matched.map((m) => m.product) },
+    });
+    const parts = [];
+    if (changes.length) parts.push(`đã cập nhật tồn ${warehouseName(warehouse)} cho ${changes.length} loại hàng`);
+    if (matched.length) parts.push(`${matched.length} loại khớp số trên máy`);
+    const text = parts.join(', ');
     res.json({
-      ...overview(), changed: changes.length,
-      message: changes.length
-        ? `Đã cập nhật tồn ${warehouseName(warehouse)} cho ${changes.length} loại hàng.`
-        : 'Số đếm được khớp với số trên máy, không có gì thay đổi.',
+      ...overview(), changed: changes.length, matched: matched.length,
+      message: `${text.charAt(0).toUpperCase()}${text.slice(1)}. Đã ghi vào nhật ký kho.`,
     });
   } catch (err) { next(err); }
 });

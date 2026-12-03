@@ -133,8 +133,13 @@ try {
   /* ---------- Kiểm kê, tồn đầu kỳ ---------- */
   const counted = await inv('/count', { method: 'POST', body: { warehouse: 'KH_NC', kind: 'count', note: 'Kiểm cuối ngày', items: [{ product_id: gao.id, counted: 215 }, { product_id: mien.id, counted: 40 }] } });
   led = await ledgerSum(gao.id, 'KH_NC');
-  check('Kiểm kê: gõ số đếm được, máy ghi chênh lệch (−2), dòng khớp không ghi', counted.status === 200 && counted.data.changed === 1
+  check('Kiểm kê: gõ số đếm được, máy ghi chênh lệch (−2)', counted.status === 200 && counted.data.changed === 1
     && (await row(gao.id)).stock_nc === 215 && led.last.kind === 'count' && led.last.quantity === -2, short(led.last));
+  // 03/12/2026: dòng khớp số trên máy cũng vào nhật ký (±0, ghi "khớp"), tồn không đổi
+  const mienLed = await ledgerSum(mien.id, 'KH_NC');
+  check('Kiểm kê: dòng khớp số vẫn ghi nhật ký (±0, kèm tên người kiểm), tồn giữ nguyên', counted.data.matched === 1 && mienLed.last.kind === 'count'
+    && mienLed.last.quantity === 0 && /khớp/.test(mienLed.last.note || '') && /Kiểm cuối ngày/.test(mienLed.last.note || '') && (await row(mien.id)).stock_nc === 40
+    && /1 loại khớp/.test(counted.data.message), short({ last: mienLed.last, message: counted.data.message }));
   const opening = await inv('/count', { method: 'POST', body: { warehouse: 'KH_BS', kind: 'opening', items: [{ product_id: mien.id, counted: 300 }] } });
   check('Đặt tồn đầu kỳ Kho Bồ Sơn', opening.status === 200 && (await row(mien.id)).stock_bs === 300 && (await ledgerSum(mien.id, 'KH_BS')).last.kind === 'opening');
   check('Số đếm âm bị từ chối (400)', (await inv('/count', { method: 'POST', body: { warehouse: 'KH_NC', items: [{ product_id: gao.id, counted: -1 }] } })).status === 400);
