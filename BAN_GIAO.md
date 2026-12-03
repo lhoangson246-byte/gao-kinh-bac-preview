@@ -2028,6 +2028,12 @@ Thay cho cách sáng 01/12 (Bồ Sơn thiếu thì tự trừ ngay ở cửa hà
 - Điện thoại: lưới 3 sản phẩm / hàng; hàng "Đi chợ hộ" mỗi thẻ 1/3 màn hình. Chữ đơn vị dưới giá to hơn. Ghi chú "Công tính lương" ở Chấm công chỉ admin thấy.
 - Referrer-Policy `same-origin` + nhận `Origin: null` khi `Sec-Fetch-Site: same-origin` (Safari/Firefox không đặt hàng được) — xem mục 02/12 phía trên.
 
+## 03/12/2026 — Trang đặt hàng thành công một màn hình, màu cách trả, nhóm hàng khác ở Bảng giá
+
+- **Trang đặt hàng thành công** (`components/OrderSuccess.jsx`, dùng cho Đặt nhanh và Đặt hàng khi đã đăng nhập — trước đây chuyển sang trang Đơn hàng): gói trong một màn hình điện thoại (390×844: khối kết thúc ~690px). Anh shipper + "Đặt hàng thành công!" + cảm ơn tên khách, mã đơn có nút Chép mã, giờ giao dự kiến, 4 bước (Đã tiếp nhận → Đóng gói → Shipper đang giao → Giao thành công), tóm tắt hàng (2 dòng) / địa chỉ (1 dòng) / phí ship, giảm giá, điểm / tổng tiền + cách trả, nút Theo dõi đơn, Zalo + Gọi cửa hàng (số ở cài đặt cửa hàng, không có thì ẩn), "Tiếp tục mua gạo". Chuyển khoản: số tài khoản & QR gập lại, bấm mới mở. Khách đặt nhanh: mời tạo tài khoản gập ở cuối. Chữ vi/en/zh (`osp.*`).
+- **Cột Thanh toán** (bảng đơn và thẻ đơn): nhãn màu — 💵 Tiền mặt xanh lá, 🏦 Chuyển khoản xanh dương, 📒 Công nợ cam đỏ (`.pay-tag`).
+- **Bảng giá**: hàng không phải gạo (nhóm Thực phẩm khô, hoặc tên trứng / mì / miến / bún / kê / đậu…, trừ tên bắt đầu bằng Gạo / Nếp / Sén) gom vào dòng "🧺 Hàng khác (không phải gạo)" — bấm mới mở; đang tìm thì tự mở.
+
 ## Tự kiểm tra an toàn
 
 Có hai nhóm việc: nhóm máy kiểm tra hộ được, và nhóm chỉ chủ cửa hàng kiểm tra được.

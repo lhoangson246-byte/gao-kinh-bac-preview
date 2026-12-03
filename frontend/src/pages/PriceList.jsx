@@ -26,6 +26,9 @@ const dmy = (iso) => (iso ? `${iso.slice(8, 10)}/${iso.slice(5, 7)}/${iso.slice(
 const KIND_LABEL = { retail: 'Giá lẻ (web)', tier: 'Giá buôn', tier_rule: 'Mốc bậc', customer_tier: 'Bậc của khách' };
 const SOURCE_LABEL = { 'bang-gia': 'Bảng giá', 'san-pham': 'Trang Sản phẩm', 'khach-buon': 'Khách buôn' };
 const keyOf = (productId, col) => `${productId}:${col}`;
+// Gạo hay hàng khác (03/12/2026): nhóm "Thực phẩm khô", hoặc tên là trứng, mì, miến, bún, kê… thì xếp vào "Hàng khác" (bấm mới mở).
+const NOT_RICE = /(trứng|(^|\s)mì(\s|$)|miến|bún|phở|dầu|mắm|muối|đường|(^|\s)kê(\s|$)|đậu|lạc|vừng|măng|mộc nhĩ|nấm)/i;
+const isRice = (p) => (p.category || 'gao') === 'gao' && (/^\s*(gạo|nếp|sén)/i.test(p.name) || !NOT_RICE.test(p.name));
 // Điều kiện của một bậc theo mốc bậc kế tiếp: "100 – 499 kg/tháng"; bậc cao nhất "từ 1.000 kg/tháng".
 const tierCondition = (tiers, i) => {
   const next = tiers[i + 1];
@@ -91,6 +94,7 @@ function PriceTable({ sheet, onSaved }) {
   const [note, setNote] = useState('');
   const [q, setQ] = useState('');
   const [showHidden, setShowHidden] = useState(false);
+  const [showOther, setShowOther] = useState(false);   // nhóm "Hàng khác" (không phải gạo) — bấm mới mở
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [printOpts, setPrintOpts] = useState(null);   // { retail, tiers: Set, activeOnly }
@@ -148,6 +152,26 @@ function PriceTable({ sheet, onSaved }) {
     }
   };
 
+  const otherRows = rows.filter((p) => !isRice(p));
+  const otherOpen = showOther || (!!q && otherRows.length > 0);   // đang tìm thì tự mở
+  const renderRow = (p) => (
+              <tr key={p.id} className={p.is_active ? '' : 'row-muted'}>
+                <td data-label="Loại hàng"><b>{p.name}</b><small className="cell-note">{p.unit}{p.weight_kg > 0 ? ` · ${kg(p.weight_kg)}` : ''}{p.is_active ? '' : ' · đang ẩn'}</small></td>
+                <PriceCell p={p} col="retail" editable={editable} value={valueOf(p, 'retail')} onChange={setCell}
+                           dirty={keyOf(p.id, 'retail') in drafts && Number(valueOf(p, 'retail')) !== p.price} hint={perKg(numberOf(p, 'retail'), p.weight_kg)} label="Giá lẻ" />
+                {tiers.map((t, i) => {
+                  const own = numberOf(p, t.id);
+                  const lower = i > 0 ? effective(p, i - 1) : numberOf(p, 'retail') || p.price;
+                  return (
+                    <PriceCell key={t.id} p={p} col={t.id} editable={editable} value={valueOf(p, t.id)} onChange={setCell} label={t.name}
+                               dirty={keyOf(p.id, t.id) in drafts && (own ?? null) !== (p.tier_prices[t.id] ?? null)}
+                               placeholder={`= ${formatNumber(effective(p, i))}`}
+                               warn={own && own > lower ? `Cao hơn ${i > 0 ? 'giá bậc thấp hơn' : 'giá lẻ'} (${formatVND(lower)})` : ''}
+                               hint={perKg(effective(p, i), p.weight_kg)} />
+                  );
+                })}
+              </tr>
+  );
   const printRows = printOpts ? sheet.products.filter((p) => !printOpts.activeOnly || p.is_active) : [];
   const printTiers = printOpts ? tiers.filter((t) => printOpts.tiers.has(t.id)) : [];
   return (
@@ -197,24 +221,17 @@ function PriceTable({ sheet, onSaved }) {
             </tr>
           </thead>
           <tbody>
-            {rows.map((p) => (
-              <tr key={p.id} className={p.is_active ? '' : 'row-muted'}>
-                <td data-label="Loại hàng"><b>{p.name}</b><small className="cell-note">{p.unit}{p.weight_kg > 0 ? ` · ${kg(p.weight_kg)}` : ''}{p.is_active ? '' : ' · đang ẩn'}</small></td>
-                <PriceCell p={p} col="retail" editable={editable} value={valueOf(p, 'retail')} onChange={setCell}
-                           dirty={keyOf(p.id, 'retail') in drafts && Number(valueOf(p, 'retail')) !== p.price} hint={perKg(numberOf(p, 'retail'), p.weight_kg)} label="Giá lẻ" />
-                {tiers.map((t, i) => {
-                  const own = numberOf(p, t.id);
-                  const lower = i > 0 ? effective(p, i - 1) : numberOf(p, 'retail') || p.price;
-                  return (
-                    <PriceCell key={t.id} p={p} col={t.id} editable={editable} value={valueOf(p, t.id)} onChange={setCell} label={t.name}
-                               dirty={keyOf(p.id, t.id) in drafts && (own ?? null) !== (p.tier_prices[t.id] ?? null)}
-                               placeholder={`= ${formatNumber(effective(p, i))}`}
-                               warn={own && own > lower ? `Cao hơn ${i > 0 ? 'giá bậc thấp hơn' : 'giá lẻ'} (${formatVND(lower)})` : ''}
-                               hint={perKg(effective(p, i), p.weight_kg)} />
-                  );
-                })}
+            {rows.filter(isRice).map(renderRow)}
+            {otherRows.length > 0 && (
+              <tr className="price-group-toggle">
+                <td colSpan={2 + tiers.length}>
+                  <button type="button" onClick={() => setShowOther((v) => !v)} aria-expanded={otherOpen}>
+                    🧺 Hàng khác (không phải gạo) · {otherRows.length} loại <span aria-hidden="true">{otherOpen ? '▴ Thu gọn' : '▾ Bấm để xem'}</span>
+                  </button>
+                </td>
               </tr>
-            ))}
+            )}
+            {otherOpen && otherRows.map(renderRow)}
           </tbody>
         </table>
         {rows.length === 0 && <p className="route-hint">Không có loại hàng nào khớp.</p>}

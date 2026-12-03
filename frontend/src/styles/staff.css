@@ -722,3 +722,12 @@ tr.ws-open td { background: var(--green-100); }
 /* Đơn chờ hàng về Kho Bồ Sơn (01/12/2026 tối) */
 .stock-warn-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 6px; }
 .inv-table small.inv-held { display: block; color: #8a5a00; font-size: .72rem; font-weight: 700; }
+/* Cách trả tiền có màu riêng (03/12/2026): tiền mặt / chuyển khoản / công nợ */
+.pay-tag { display: inline-block; padding: 2px 8px; border-radius: 99px; font-size: .78rem; font-weight: 800; white-space: nowrap; }
+.pay-tag.cod { background: #e3f4e5; color: #1f6b33; }
+.pay-tag.bank { background: #e3eefc; color: #1b4f9c; }
+.pay-tag.debt { background: #fde6dc; color: #b23b12; }
+/* Bảng giá: nhóm "Hàng khác (không phải gạo)" bấm mới mở (03/12/2026) */
+.price-table tr.price-group-toggle td { padding: 0; background: #f6f1e5; }
+.price-group-toggle button { display: flex; justify-content: space-between; width: 100%; padding: 12px 14px; border: 0; background: none; color: #4b3a1c; font: inherit; font-weight: 800; text-align: left; cursor: pointer; }
+.price-group-toggle button span { color: var(--muted); font-weight: 700; }

@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import OrderSuccess from '../components/OrderSuccess.jsx';
 import Honeypot from '../components/Honeypot.jsx';
 import { Link, useNavigate } from 'react-router-dom';
 import { useCart } from '../context/CartContext.jsx';
@@ -97,6 +98,7 @@ export default function Checkout() {
     return errors;
   };
 
+  const [placed, setPlaced] = useState(null);   // đơn vừa đặt xong → trang thành công
   const onSubmit = async (e) => {
     e.preventDefault();
     setError('');
@@ -123,7 +125,9 @@ export default function Checkout() {
       });
       clear();
       markReturningCustomer();
-      navigate('/don-hang', { replace: true, state: { justOrdered: true, code: order?.code } });
+      // Trang đặt hàng thành công gọn một màn hình (03/12/2026).
+      setPlaced(order);
+      window.scrollTo(0, 0);
     } catch (err) {
       setError(err.message);
       setFieldErrors(err.errors || {});
@@ -132,6 +136,7 @@ export default function Checkout() {
     }
   };
 
+  if (placed) return <div className="quick-page quick-done"><OrderSuccess order={placed} /></div>;
   if (orderable.length === 0) {
     return (
       <div className="empty empty-page">

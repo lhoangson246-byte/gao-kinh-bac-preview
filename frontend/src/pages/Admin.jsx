@@ -884,7 +884,7 @@ export default function Admin() {
                                   </small>
                                 )}
                                 <div className="admin-order-total"><span>Khách trả</span><strong>{formatVND(order.total)}</strong></div>
-                                <small className="payment-label">{order.payment_method === 'bank' ? 'Khách chọn chuyển khoản' : 'Thanh toán khi nhận hàng'}</small>
+                                <small className="payment-label"><span className={`pay-tag ${order.payment_status === 'debt' ? 'debt' : order.payment_method === 'bank' ? 'bank' : 'cod'}`}>{order.payment_status === 'debt' ? '📒 Công nợ' : order.payment_method === 'bank' ? '🏦 Khách chọn chuyển khoản' : '💵 Tiền mặt khi nhận hàng'}</span></small>
                                 {order.payment_method === 'bank' && order.status !== 'cancelled' && (order.transfer_confirmed_at ? (
                                   <small className="transfer-tag ok">✓ Đã nhận tiền chuyển khoản · {formatDateTime(order.transfer_confirmed_at)}{order.transfer_confirmed_name ? ` · ${order.transfer_confirmed_name}` : ''}</small>
                                 ) : (

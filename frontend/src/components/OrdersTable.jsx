@@ -35,7 +35,9 @@ export default function OrdersTable({ orders, canReturn = false, onReturned }) {
               <td data-label="Nhận hàng">{o.fulfillment === 'pickup' ? 'Lấy tại cửa hàng' : o.address}</td>
               <td data-label="Hàng">{o.items.map((i) => `${i.product_name} × ${i.quantity}`).join(', ')}</td>
               <td className="num" data-label="Khách trả">{formatVND(o.total)}{o.discount > 0 && <small className="cell-note">giảm {formatVND(o.discount)}</small>}{o.shipping_fee > 0 && <small className="cell-note">gồm ship {formatVND(o.shipping_fee)}</small>}</td>
-              <td data-label="Thanh toán">{o.payment_method === 'bank' ? 'Chuyển khoản' : 'Tiền mặt'}{o.payment_method === 'bank' && (
+              {/* Mỗi cách trả một màu (03/12/2026): tiền mặt xanh lá, chuyển khoản xanh dương, công nợ cam đỏ. */}
+              <td data-label="Thanh toán"><span className={`pay-tag ${o.payment_status === 'debt' ? 'debt' : o.payment_method === 'bank' ? 'bank' : 'cod'}`}>
+                {o.payment_status === 'debt' ? '📒 Công nợ' : o.payment_method === 'bank' ? '🏦 Chuyển khoản' : '💵 Tiền mặt'}</span>{o.payment_method === 'bank' && (
                 <small className="cell-note">{o.transfer_confirmed_at ? '✓ đã nhận tiền' : o.transfer_reported_at ? '💳 khách báo đã chuyển' : 'chưa báo chuyển'}</small>
               )}</td>
               <td data-label="Trạng thái">{o.status === 'completed' ? (

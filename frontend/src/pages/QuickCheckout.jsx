@@ -1,8 +1,8 @@
 import { ListSkeleton } from '../components/Skeleton.jsx';
+import OrderSuccess from '../components/OrderSuccess.jsx';
 import Honeypot from '../components/Honeypot.jsx';
 import { useEffect, useRef, useState } from 'react';
 import { Link, Navigate, useNavigate } from 'react-router-dom';
-import DeliveryPromise from '../components/DeliveryPromise.jsx';
 import DiscountCodeField from '../components/DiscountCodeField.jsx';
 import ShippingNotice from '../components/ShippingNotice.jsx';
 import TransferBox from '../components/TransferBox.jsx';
@@ -367,8 +367,6 @@ function QuickSuccess({ order, token }) {
   const [busy, setBusy] = useState(false);
   const points = pointsForLines(order.items.filter((item) => !item.is_reward), order.total - (order.shipping_fee || 0));
 
-  useEffect(() => { document.title = `${t('quick.successTitle')} · Gạo Kinh Bắc`; }, [t]);
-
   const createAccount = async (event) => {
     event.preventDefault();
     setError('');
@@ -389,33 +387,8 @@ function QuickSuccess({ order, token }) {
     }
   };
 
-  return (
-    <div className="quick-page quick-done">
-      <QuickSteps current={3} />
-      <section className="quick-card quick-success" role="status">
-        <span className="quick-check" aria-hidden="true">✓</span>
-        <h1>{t('quick.successTitle')}</h1>
-        <p className="quick-code">{t('orders.yourCode')} <b>{order.code}</b></p>
-        <p>{t('quick.successCall', { phone: formatPhone(order.phone) })}</p>
-        {order.payment_method === 'bank' && <TransferBox amount={order.total} order={order} guestToken={token} />}
-        <DeliveryPromise order={order} />
-        {order.shipping_fee > 0 && (
-          <div className="quick-total-row"><span>{t('cart.shipping')}</span><b>{formatVND(order.shipping_fee)}</b></div>
-        )}
-        <div className="quick-total-row grand"><span>{t('quick.total')}</span><b>{formatVND(order.total)}</b></div>
-        {order.discount > 0 && (
-          <p className="quick-promo">🎁 {order.discount_code
-            ? t('orders.codeDiscounted', { amount: formatVND(order.discount), code: order.discount_code })
-            : t('orders.discounted', { amount: formatVND(order.discount) })}</p>
-        )}
-        {order.items.filter((item) => item.promo).map((item) => (
-          <p key={item.id} className="quick-promo">🌸 {t('promo.received', { kg: item.quantity, name: item.product_name })}</p>
-        ))}
-        {points > 0 && <p className="quick-points">★ {t('quick.successPoints', { n: points, phone: formatPhone(order.phone) })}</p>}
-        <Link className="btn btn-secondary btn-block quick-continue" to="/">{t('quick.continue')}</Link>
-      </section>
-
-      <form className="quick-card quick-account" onSubmit={createAccount} noValidate>
+  const accountForm = (
+      <form className="quick-account osp-account" onSubmit={createAccount} noValidate>
             <Honeypot />
         <h2>{t('quick.accountTitle')}</h2>
         <ul className="quick-trust">
@@ -436,6 +409,11 @@ function QuickSuccess({ order, token }) {
         </button>
         <p className="muted quick-skip">{t('quick.accountSkip')}</p>
       </form>
+  );
+  // Trang đặt hàng thành công gọn trong một màn hình (03/12/2026); mời tạo tài khoản gập ở cuối.
+  return (
+    <div className="quick-page quick-done">
+      <OrderSuccess order={order} token={token} extra={accountForm} extraLabel={t('osp.accountToggle', { n: points })} />
     </div>
   );
 }
