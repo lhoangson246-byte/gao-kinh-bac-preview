@@ -142,6 +142,30 @@ try {
     && /1 loại khớp/.test(counted.data.message), short({ last: mienLed.last, message: counted.data.message }));
   const opening = await inv('/count', { method: 'POST', body: { warehouse: 'KH_BS', kind: 'opening', items: [{ product_id: mien.id, counted: 300 }] } });
   check('Đặt tồn đầu kỳ Kho Bồ Sơn', opening.status === 200 && (await row(mien.id)).stock_bs === 300 && (await ledgerSum(mien.id, 'KH_BS')).last.kind === 'opening');
+  // 04/12/2026: kiểm kê cả kho một lần (mọi loại hàng) — gộp câu lệnh để không quá giờ trên Turso
+  {
+    const mine = new Set([gao.id, tui.id, mien.id, webp.id]);
+    const all = (await inv('')).data.products.filter((p) => !mine.has(p.id));
+    const extras = [];
+    for (let i = all.length; i < 160; i++) extras.push(await make(`Gạo kiểm kê lô ${i}`, 'túi 5kg', 0));
+    const list = [...all, ...extras.map((p) => ({ id: p.id, stock_bs: 0 }))];
+    const items = list.map((p, i) => ({ product_id: p.id, counted: i % 2 ? p.stock_bs : Math.round((p.stock_bs + 1.5) * 1000) / 1000 }));
+    const t0 = Date.now();
+    const big = await inv('/count', { method: 'POST', body: { warehouse: 'KH_BS', kind: 'count', note: 'Kiểm cả kho', items } });
+    const after = new Map((await inv('')).data.products.map((p) => [p.id, p.stock_bs]));
+    const logged = (await inv(`/movements?warehouse=KH_BS&group=count&limit=100`)).data;
+    const want = items.filter((_, i) => i % 2 === 0).length;
+    check(`Kiểm kê cả kho ${items.length} dòng một lần: đủ tồn mới, ${want} dòng đổi + ${items.length - want} dòng khớp vào nhật ký (${Date.now() - t0} ms)`,
+      big.status === 200 && big.data.changed === want && big.data.matched === items.length - want
+        && items.every((it) => after.get(it.product_id) === it.counted)
+        && logged.total >= items.length && logged.movements.every((m) => m.kind === 'count' && m.actor_name)
+        && logged.movements.some((m) => m.quantity === 1.5 && m.note === 'Kiểm cả kho') && logged.movements.some((m) => m.quantity === 0 && m.note === 'Kiểm cả kho · Đếm khớp số trên máy'),
+      short({ status: big.status, changed: big.data?.changed, matched: big.data?.matched, total: logged.total, message: big.data?.message }));
+    // trả lại số cũ cho các bài sau
+    await inv('/count', { method: 'POST', body: { warehouse: 'KH_BS', kind: 'count', items: list.map((p) => ({ product_id: p.id, counted: p.stock_bs })) } });
+    check('Có loại hàng không tồn tại: báo lỗi, không lưu dòng nào', (await inv('/count', { method: 'POST', body: { warehouse: 'KH_BS', items: [{ product_id: list[0].id, counted: 999 }, { product_id: 9999999, counted: 1 }] } })).status === 400
+      && (await row(list[0].id)).stock_bs === list[0].stock_bs);
+  }
   check('Số đếm âm bị từ chối (400)', (await inv('/count', { method: 'POST', body: { warehouse: 'KH_NC', items: [{ product_id: gao.id, counted: -1 }] } })).status === 400);
 
   /* ---------- Đơn hàng trừ đúng kho ---------- */

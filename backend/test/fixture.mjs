@@ -37,6 +37,8 @@ export async function fixture(overrides = {}) {
     JWT_SECRET: randomBytes(48).toString('hex'), ADMIN_EMAIL: 'audit-admin@example.com',
     ADMIN_PASSWORD: randomBytes(24).toString('hex'), ...overrides,
   };
+  // TEST_LIBSQL=1: chạy qua driver libSQL (giống Turso) thay vì better-sqlite3, để bắt lỗi chỉ có trên web thật.
+  if (process.env.TEST_LIBSQL === '1' && !overrides.TURSO_DATABASE_URL) env.TURSO_DATABASE_URL = `file:${path.join(directory, 'libsql.db').split(path.sep).join('/')}`;
   let server;
   async function close() {
     if (server && server.exitCode === null && server.signalCode === null) {

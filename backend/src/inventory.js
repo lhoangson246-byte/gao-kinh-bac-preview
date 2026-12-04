@@ -120,6 +120,46 @@ export function moveStock({ productId, warehouse, delta, kind, ref = null, note 
   return true;
 }
 
+/**
+ * Kiểm kê nhiều dòng một lần (04/12/2026): đặt tồn = số đếm được và ghi nhật ký cho MỌI dòng (dòng khớp ghi ±0).
+ * Phải gọi trong db.transaction(). Trên Turso mỗi câu lệnh là một lượt gọi mạng và transaction dài bị huỷ
+ * (~5 giây), nên gộp lại: 1 câu đọc + 1 câu sửa tồn + 1 câu ghi nhật ký cho mỗi lô 150 dòng, thay vì 3 câu mỗi dòng.
+ * rows: [{ productId, counted }] (counted ≥ 0, mỗi sản phẩm một lần). Trả về [{ id, name, before, after, delta }].
+ */
+export function applyStockCount({ warehouse, kind, rows, note = null, matchNote = null, actor = null }) {
+  const column = stockColumn(warehouse);
+  if (!Object.hasOwn(MOVEMENT_KINDS, kind)) throw new Error(`Loại biến động kho không hợp lệ: ${kind}`);
+  const result = [];
+  for (let start = 0; start < rows.length; start += 150) {
+    const chunk = rows.slice(start, start + 150);
+    const marks = chunk.map(() => '?').join(',');
+    const current = new Map(db.prepare(`SELECT id, name, ${column} AS current FROM products WHERE id IN (${marks})`)
+      .all(...chunk.map((r) => r.productId)).map((p) => [p.id, p]));
+    const lines = chunk.map((r) => {
+      const product = current.get(r.productId);
+      if (!product) return null;
+      const after = roundQty(r.counted);
+      return { id: product.id, name: product.name, before: product.current, after, delta: roundQty(after - product.current) };
+    });
+    if (lines.some((line) => !line)) return null;   // có loại hàng không còn: để route báo lỗi, transaction không ghi gì
+    const changed = lines.filter((line) => line.delta !== 0);
+    if (changed.length) {
+      db.prepare(`UPDATE products SET ${column} = CASE id ${changed.map(() => 'WHEN ? THEN ?').join(' ')} END
+                  WHERE id IN (${changed.map(() => '?').join(',')})`)
+        .run(...changed.flatMap((line) => [line.id, line.after]), ...changed.map((line) => line.id));
+    }
+    db.prepare(`
+      WITH v(pid, delta, note) AS (VALUES ${lines.map(() => '(?, ?, ?)').join(', ')})
+      INSERT INTO stock_movements
+        (product_id, product_name, unit, warehouse, kind, quantity, balance_after, ref_type, ref_id, ref_code, note, created_by, actor_name)
+      SELECT p.id, p.name, p.unit, ?, ?, v.delta, p.${column}, NULL, NULL, NULL, v.note, ?, ?
+      FROM v JOIN products p ON p.id = v.pid
+    `).run(...lines.flatMap((line) => [line.id, line.delta, line.delta ? note : matchNote]), warehouse, kind, actor?.id ?? null, actor?.full_name ?? null);
+    result.push(...lines);
+  }
+  return result;
+}
+
 /** Số lượng đang trên đường (lệnh chuyển chưa xác nhận nhận), theo sản phẩm và kho nhận. */
 export function inTransitByProduct() {
   const rows = db.prepare(`

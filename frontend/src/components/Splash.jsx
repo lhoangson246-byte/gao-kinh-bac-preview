@@ -31,7 +31,7 @@ export default function Splash() {
   return (
     <div className={`splash stage-${stage}`} role="dialog" aria-label="Gạo Kinh Bắc" onClick={skip}>
       <div className="splash-logo" aria-hidden={stage !== 'logo'}>
-        <img src="/logo-full.png" alt="Gạo Kinh Bắc" width="300" height="300" decoding="async" fetchpriority="high" />
+        <img src="/logo-full.webp" alt="Gạo Kinh Bắc" width="320" height="320" decoding="async" fetchpriority="high" />
       </div>
       <div className="splash-shipper" aria-hidden={stage === 'logo'}>
         <img src="/shipper.webp" alt={t('eta.shipperAlt')} width="468" height="361" decoding="async" />

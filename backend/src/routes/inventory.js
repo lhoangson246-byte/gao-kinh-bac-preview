@@ -7,7 +7,7 @@ import { HttpError, cleanText, toInteger } from '../validate.js';
 import { LIMITS, PRODUCT_CATEGORY_CODES, localDate } from '../constants.js';
 import { writeAdminAudit } from '../audit.js';
 import {
-  LOW_STOCK_AT, MAIN, MOVEMENT_GROUPS, MOVEMENT_KINDS, STORE, WAREHOUSES, fulfillPending, inTransitByProduct, isWarehouse,
+  LOW_STOCK_AT, MAIN, MOVEMENT_GROUPS, MOVEMENT_KINDS, STORE, WAREHOUSES, applyStockCount, fulfillPending, inTransitByProduct, isWarehouse,
   moveStock, pendingOfOrder, pickupCode, receiptCode, roundQty, stockColumn, stockStatus, toQty, transferCode, warehouseName,
 } from '../inventory.js';
 
@@ -601,24 +601,18 @@ router.post('/count', allow('inventory.count'), (req, res, next) => {
     if (!wanted.size) throw new HttpError(400, 'Nhập số đếm được cho ít nhất một loại hàng.', { items: 'Nhập số đếm được cho ít nhất một loại hàng.' });
 
     const actor = actorOf(req);
-    const column = stockColumn(warehouse);
     // Mọi dòng đã đếm đều vào nhật ký kho (03/12/2026), kể cả dòng khớp số trên máy (ghi "±0 · khớp") để biết
     // ai đã kiểm, lúc nào. Dòng lệch thì sửa tồn ngay trong cùng transaction.
+    // 04/12/2026: gộp cả lần kiểm kê vào vài câu lệnh (applyStockCount) — trước đây 3 câu mỗi dòng, kiểm cả trăm
+    // loại trên Turso thì transaction quá lâu, bị huỷ, báo "Lỗi máy chủ" và không lưu gì.
     const { changes, matched } = db.transaction(() => {
-      const getProduct = db.prepare(`SELECT id, name, ${column} AS current FROM products WHERE id = ?`);
-      const changed = [];
-      const same = [];
-      for (const [productId, countedQty] of wanted) {
-        const product = getProduct.get(productId);
-        if (!product) throw new HttpError(400, 'Có loại hàng không còn trong danh sách. Vui lòng tải lại trang.');
-        const delta = roundQty(countedQty - product.current);
-        const lineNote = delta ? note : [note, 'Đếm khớp số trên máy'].filter(Boolean).join(' · ');
-        if (!moveStock({ productId, warehouse, delta, kind, note: lineNote, actor })) {
-          throw new HttpError(409, `Tồn ${product.name} vừa thay đổi trong lúc kiểm. Vui lòng tải lại trang rồi lưu lại.`);
-        }
-        (delta ? changed : same).push({ product: product.name, before: product.current, after: countedQty });
-      }
-      return { changes: changed, matched: same };
+      const lines = applyStockCount({
+        warehouse, kind, note, actor, matchNote: [note, 'Đếm khớp số trên máy'].filter(Boolean).join(' · '),
+        rows: [...wanted].map(([productId, counted]) => ({ productId, counted })),
+      });
+      if (!lines) throw new HttpError(400, 'Có loại hàng không còn trong danh sách. Vui lòng tải lại trang.');
+      const view = (line) => ({ product: line.name, before: line.before, after: line.after });
+      return { changes: lines.filter((l) => l.delta).map(view), matched: lines.filter((l) => !l.delta).map(view) };
     })();
     writeAdminAudit(req, {
       action: kind === 'opening' ? 'opening_stock' : 'count_stock', entityType: 'warehouse', entityId: warehouse,
