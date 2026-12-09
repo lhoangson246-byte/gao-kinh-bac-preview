@@ -1,6 +1,6 @@
 // Remote libSQL regressions, enforced locally by the strict fixture guard.
 import assert from 'node:assert/strict';
-import { fixture, run } from './fixture.mjs';
+import { backend, fixture, run } from './fixture.mjs';
 const app = await fixture();
 let passed = 0;
 const check = (name, ok) => { assert.ok(ok, name); passed++; console.log('PASS ' + name); };
@@ -39,5 +39,16 @@ try {
   const migrated = await run('src/migrate-cli.js', app.env);
   check('Existing product weight backfill uses its transaction session', migrated.code === 0);
   if (migrated.code) console.log(migrated.output);
+  // 09/12/2026: tên cột đặt bằng từ khoá SQL (vd. `AS current`) bị driver Turso trả về chữ HOA ("CURRENT") →
+  // row.current = undefined; kiểm kê trên web thật hỏng mà ở máy không lộ. Quét mã nguồn để không lặp lại.
+  const KEYWORDS = /\bAS\s+(current|order|key|action|end|row|rows|range|group|values|first|last|filter|window|over|plan|query|temp|view|index|match|replace|release|exclude|others|ties|nothing|do|full|natural|outer|left|right|cross|inner|abort|fail|ignore|conflict|cast|collate|default|deferred|immediate|exclusive|instead|recursive|rename|restrict|unbounded|preceding|following|partition|generated|always|offset|limit|returning|regexp|glob|like|escape|case|when|then|else|exists|unique|primary|references|check|constraint|table|column|add|alter|drop|create|delete|insert|update|select|from|where|having|by|asc|desc|union|all|distinct|except|intersect|into|on|set|join|using|null|not|and|or|to|transaction|begin|commit|rollback|trigger|before|after|each|for|of|if|vacuum|virtual|with|without|attach|detach|database|analyze|explain|pragma|no|initially|deferrable|cascade|current_date|current_time|current_timestamp)\b(?!\s*\()/i;
+  const { readdirSync, readFileSync } = await import('node:fs');
+  const { join } = await import('node:path');
+  const walk = (dir) => readdirSync(dir, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? walk(join(dir, e.name)) : e.name.endsWith('.js') ? [join(dir, e.name)] : []));
+  const offenders = walk(join(backend, 'src')).flatMap((file) => readFileSync(file, 'utf8').split('\n')
+    .map((line, i) => ({ file, line: i + 1, text: line.trim() }))
+    .filter((l) => /\b(SELECT|RETURNING)\b|`/.test(l.text) && KEYWORDS.test(l.text) && !/^\s*(\/\/|\*)/.test(l.text)));
+  check('No SQL column alias is an SQL keyword (Turso uppercases it)', offenders.length === 0);
+  if (offenders.length) console.log(offenders.map((o) => `${o.file}:${o.line} ${o.text.slice(0, 120)}`).join('\n'));
 } finally { await app.close(); }
 console.log(passed + ' binding checks passed.');

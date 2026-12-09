@@ -40,20 +40,38 @@ export async function fixture(overrides = {}) {
   // TEST_LIBSQL=1: chạy qua driver libSQL (giống Turso) thay vì better-sqlite3, để bắt lỗi chỉ có trên web thật.
   if (process.env.TEST_LIBSQL === '1' && !overrides.TURSO_DATABASE_URL) env.TURSO_DATABASE_URL = `file:${path.join(directory, 'libsql.db').split(path.sep).join('/')}`;
   let server;
+  let turso;
   async function close() {
-    if (server && server.exitCode === null && server.signalCode === null) {
-      const exited = once(server, 'exit'); server.kill(); await exited;
+    for (const child of [server, turso]) {
+      if (child && child.exitCode === null && child.signalCode === null) {
+        const exited = once(child, 'exit'); child.kill(); await exited;
+      }
     }
     const target = path.resolve(directory);
     if (path.dirname(target) !== path.resolve(tmpdir()) || !path.basename(target).startsWith('gao-security-')) throw new Error('Unsafe cleanup target');
     await rm(target, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
   }
   try {
+    // TEST_TURSO=1 (09/12/2026): chạy qua máy chủ Turso giả (test/fake-turso.mjs, giao thức Hrana qua HTTP) —
+    // giống web thật nhất: mỗi câu lệnh một lượt gọi mạng, transaction theo stream.
+    if (process.env.TEST_TURSO === '1' && !overrides.TURSO_DATABASE_URL) {
+      turso = spawn(process.execPath, [path.join(backend, 'test/fake-turso.mjs'), path.join(directory, 'turso.db')],
+        { cwd: backend, env: { ...process.env }, windowsHide: true });
+      const tursoPort = await new Promise((resolve, reject) => {
+        let out = '';
+        const timer = setTimeout(() => reject(new Error(`Turso giả không khởi động: ${out}`)), 10000);
+        turso.stdout.on('data', (v) => { out += v; const m = /listening (\d+)/.exec(out); if (m) { clearTimeout(timer); resolve(m[1]); } });
+        turso.stderr.on('data', (v) => { out += v; if (process.env.FAKE_TURSO_LOG) process.stderr.write(v); });
+        turso.once('exit', (code) => { clearTimeout(timer); reject(new Error(`Turso giả dừng ${code}: ${out}`)); });
+      });
+      env.TURSO_DATABASE_URL = `http://127.0.0.1:${tursoPort}`;
+      env.TURSO_AUTH_TOKEN = 'fake-turso-token';
+    }
     const seed = await run('src/seed.js', env);
     if (seed.code !== 0) throw new Error(seed.output);
     server = fork(path.join(backend, 'src/server.js'), [], { cwd: backend, env, execArgv: [], silent: true, windowsHide: true });
     let logs = '';
-    server.stderr.on('data', (v) => { logs += v; });
+    server.stderr.on('data', (v) => { logs += v; if (process.env.SHOW_SERVER_ERRORS) process.stderr.write(v); });
     server.stdout.on('data', (v) => { logs += v; });
     const port = await new Promise((resolve, reject) => {
       const timer = setTimeout(() => reject(new Error(`Server startup timed out: ${logs}`)), 15000);

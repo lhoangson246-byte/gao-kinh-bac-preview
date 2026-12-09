@@ -2050,6 +2050,12 @@ Thay cho cách sáng 01/12 (Bồ Sơn thiếu thì tự trừ ngay ở cửa hà
 - **Kế toán tự chấm công cho mình** (và cho kế toán khác): máy chủ cho phép người có quyền `debt.accounting` (mẫu Kế toán có sẵn quyền này) tích công cho chính mình — `canSelfMark` trong `backend/src/routes/attendance.js`; bảng tháng trả `self_mark` để mở ô của mình trên giao diện. Vẫn theo hạn như mọi người: chỉ ngày hôm nay, 17h00 – 24h00; ngày cũ chỉ chủ cửa hàng sửa. Quản lý khác (không phải kế toán) vẫn không tự chấm cho mình. Nếu một kế toán chưa tự chấm được, kiểm tra ở Quản trị → Nhân viên xem tài khoản đó đã có quyền "Kế toán: duyệt đơn nợ…" chưa.
 - **Ô Nghỉ**: nền đỏ nhạt + chữ **N** đỏ (bảng tháng, chú thích, danh sách công của mình). Ô "ngày cũ chưa chấm ra" (cách chấm cũ) đổi sang tím nhạt để khỏi lẫn với Nghỉ.
 
+## 09/12/2026 — Tìm ra lỗi Kiểm kê trên web thật: tên cột `current`
+
+- **Nguyên nhân thật** (sửa lần trước — gộp câu lệnh — không phải gốc): câu đọc tồn khi kiểm kê đặt tên cột `... AS current`. `CURRENT` là từ khoá SQL; driver libSQL khi nói chuyện với Turso qua mạng trả tên cột thành **`CURRENT`** (chữ hoa) → `row.current` = undefined → chênh lệch NaN. Bản cũ bỏ qua dòng đó (kho "không tự cập nhật"), bản sau báo "Lỗi máy chủ". Ở máy (better-sqlite3, hoặc libSQL chế độ tệp) tên cột giữ nguyên nên mọi kiểm thử đều đạt. Đã đổi thành `on_hand`, thêm chốt chặn: tồn đọc ra không phải số thì báo lỗi rõ ràng.
+- **Máy chủ Turso giả** `backend/test/fake-turso.mjs`: nói giao thức Hrana v3 qua HTTP (`/v3/pipeline`, `/v3/cursor`, có `describe` khi prepare) như Turso, phía sau là SQLite. Chạy bất kỳ bộ kiểm thử nào qua đó: `TEST_TURSO=1 node test/inventory.mjs` (thêm `SHOW_SERVER_ERRORS=1 FAKE_TURSO_LOG=1` để xem lỗi máy chủ). Đã chạy qua Turso giả: inventory 90, isolated 281, attendance 41, debts 82, returns 38, group-order 22, prices 34, sheets 19, business 26, discount-codes 28, manual-orders 26 — đều đạt (security.mjs có bài tự dựng database riêng nên không hợp chế độ này).
+- **Chốt chặn**: `test/bindings.mjs` quét `backend/src` — tên cột (`AS …`) trùng từ khoá SQL thì báo lỗi.
+
 ## Tự kiểm tra an toàn
 
 Có hai nhóm việc: nhóm máy kiểm tra hộ được, và nhóm chỉ chủ cửa hàng kiểm tra được.

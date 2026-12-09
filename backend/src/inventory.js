@@ -133,13 +133,17 @@ export function applyStockCount({ warehouse, kind, rows, note = null, matchNote 
   for (let start = 0; start < rows.length; start += 150) {
     const chunk = rows.slice(start, start + 150);
     const marks = chunk.map(() => '?').join(',');
-    const current = new Map(db.prepare(`SELECT id, name, ${column} AS current FROM products WHERE id IN (${marks})`)
+    // KHÔNG đặt tên cột là `current` (09/12/2026): là từ khoá SQL, driver Turso trả về thành "CURRENT" (chữ hoa)
+    // → p.current = undefined → chênh lệch NaN → web thật báo "Lỗi máy chủ" / không cập nhật. Ở máy không lộ ra.
+    const found = new Map(db.prepare(`SELECT id, name, ${column} AS on_hand FROM products WHERE id IN (${marks})`)
       .all(...chunk.map((r) => r.productId)).map((p) => [p.id, p]));
     const lines = chunk.map((r) => {
-      const product = current.get(r.productId);
+      const product = found.get(r.productId);
       if (!product) return null;
+      const before = Number(product.on_hand);
+      if (!Number.isFinite(before)) throw new Error('Không đọc được tồn hiện tại khi kiểm kê.');
       const after = roundQty(r.counted);
-      return { id: product.id, name: product.name, before: product.current, after, delta: roundQty(after - product.current) };
+      return { id: product.id, name: product.name, before, after, delta: roundQty(after - before) };
     });
     if (lines.some((line) => !line)) return null;   // có loại hàng không còn: để route báo lỗi, transaction không ghi gì
     const changed = lines.filter((line) => line.delta !== 0);
