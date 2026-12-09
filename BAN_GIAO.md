@@ -2045,6 +2045,11 @@ Thay cho cách sáng 01/12 (Bồ Sơn thiếu thì tự trừ ngay ở cửa hà
 - **Logo nét cao** (ảnh 1024 px chủ cửa hàng gửi; nền ô caro vẽ sẵn trong ảnh đã được tách thành nền trong suốt): màn hình chào dùng `logo-full.webp` (nền trong suốt, chữ "GẠO KINH BẮC" màu vàng `#e8b648` trên nền xanh, 78 KB); `logo-mark.png` (phần hình, không chữ, 160 px) cho thanh menu / đầu trang quản trị; `icon-192/512/maskable` (nền kem, chữ xanh). `logo-full.png` cũ đã bỏ.
 - **Favicon** (biểu tượng trên tab, kết quả Google): trước đây không có `/favicon.ico` (đường này trả về trang HTML) nên Google vẫn giữ biểu tượng cũ. Nay có `favicon.ico` (16/32/48) và `favicon-48.png` (Google cần bội số của 48 px), khai báo trong `index.html`. Google cập nhật biểu tượng trong kết quả tìm kiếm sau vài ngày đến vài tuần khi thu thập lại trang. Service worker `gao-kinh-bac-v8`.
 
+## 09/12/2026 — Kế toán tự chấm công, ô Nghỉ màu đỏ nhạt
+
+- **Kế toán tự chấm công cho mình** (và cho kế toán khác): máy chủ cho phép người có quyền `debt.accounting` (mẫu Kế toán có sẵn quyền này) tích công cho chính mình — `canSelfMark` trong `backend/src/routes/attendance.js`; bảng tháng trả `self_mark` để mở ô của mình trên giao diện. Vẫn theo hạn như mọi người: chỉ ngày hôm nay, 17h00 – 24h00; ngày cũ chỉ chủ cửa hàng sửa. Quản lý khác (không phải kế toán) vẫn không tự chấm cho mình. Nếu một kế toán chưa tự chấm được, kiểm tra ở Quản trị → Nhân viên xem tài khoản đó đã có quyền "Kế toán: duyệt đơn nợ…" chưa.
+- **Ô Nghỉ**: nền đỏ nhạt + chữ **N** đỏ (bảng tháng, chú thích, danh sách công của mình). Ô "ngày cũ chưa chấm ra" (cách chấm cũ) đổi sang tím nhạt để khỏi lẫn với Nghỉ.
+
 ## Tự kiểm tra an toàn
 
 Có hai nhóm việc: nhóm máy kiểm tra hộ được, và nhóm chỉ chủ cửa hàng kiểm tra được.

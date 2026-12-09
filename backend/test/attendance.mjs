@@ -65,6 +65,15 @@ try {
   check('Không tích công trước cho ngày chưa tới (400)', (await mark(manager.token, { user_id: shipper.id, work_date: future, units: 1 })).status === 400);
   check('Ngày không có thật bị từ chối (400)', (await mark(manager.token, { user_id: shipper.id, work_date: `${month}-32`, units: 1 })).status === 400);
   check('Quản lý không tự tích công cho chính mình (403)', (await mark(manager.token, { user_id: manager.id, work_date: today, units: 1 })).status === 403);
+  // 09/12/2026: kế toán tự tích công cho mình (và cho kế toán khác), vẫn theo giờ chấm công
+  const accountant = await make('Chị Kế Toán Chấm', phone('03', 6), ['orders.view', 'debt.accounting', 'attendance.manage']);
+  const accountant2 = await make('Em Kế Toán Hai', phone('05', 7), ['orders.view', 'debt.accounting', 'attendance.manage']);
+  const selfMark = await mark(accountant.token, { user_id: accountant.id, work_date: today, units: 1 });
+  check('Kế toán tự tích công cho mình trong giờ chấm công', selfMark.status === 200 && selfMark.data.days.find((d) => d.user_id === accountant.id)?.cong === 1, short(selfMark.data));
+  check('Kế toán tích công cho kế toán khác', (await mark(accountant.token, { user_id: accountant2.id, work_date: today, units: 0.5 })).status === 200);
+  check('Bảng tháng báo kế toán được tự chấm (self_mark), quản lý thường thì không',
+    (await call('/attendance/month', { token: accountant.token })).data.self_mark === true && (await call('/attendance/month', { token: manager.token })).data.self_mark === false);
+  check('Kế toán tự chấm ngày cũ vẫn bị chặn theo hạn (403)', (await mark(accountant.token, { user_id: accountant.id, work_date: yesterday, units: 1 })).status === 403);
   check('Khách hàng (không phải nhân viên) không tích công được (400)', (await mark(owner, { user_id: 999999, work_date: today, units: 1 })).status === 400);
   const off = await mark(manager.token, { user_id: seller.id, work_date: today, units: 0 });
   check('Tích Nghỉ (0 công)', off.data.days.find((d) => d.user_id === seller.id)?.cong === 0);

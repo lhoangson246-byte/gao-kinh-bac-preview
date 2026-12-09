@@ -119,7 +119,8 @@ function MonthBoard({ month, monthPicker, selfId, isAdmin, onSaved }) {
 
   const days = useMemo(() => Array.from({ length: data?.days_in_month || 0 }, (_, i) => i + 1), [data]);
   const dateOf = (day) => `${data.month}-${String(day).padStart(2, '0')}`;
-  const markable = (person) => isAdmin || person.id !== selfId;
+  // Kế toán được tự tích công cho mình (09/12/2026), vẫn trong giờ 17h00 – 24h00 như mọi người.
+  const markable = (person) => isAdmin || data?.self_mark || person.id !== selfId;
   // Cửa sổ chấm công 17h00 – 24h00 của chính ngày hôm đó (chủ cửa hàng được đính chính ngày cũ).
   const win = data?.window;
   const dayOpen = (day) => dateOf(day) <= data.today && (win?.owner_override || dateOf(day) === win?.editable_day);

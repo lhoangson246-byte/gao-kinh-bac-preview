@@ -150,12 +150,15 @@ function monthSheet(month) {
     return { month, days_in_month: daysInMonth(month), staff };
 }
 /** Trạng thái nối Google Sheet cho trang Chấm công (không lộ đường dẫn / mã bí mật). */
+/** Ai được tự tích công cho chính mình (09/12/2026): chủ cửa hàng và kế toán (quyền duyệt công nợ của kế toán).
+ *  Kế toán vẫn theo giờ chấm công 17h00 – 24h00 như mọi người; quản lý khác vẫn phải nhờ người khác chấm. */
+export const canSelfMark = (user) => user?.role === 'admin' || can(user, 'debt.accounting');
 const sheetStatus = () => { const c = sheetsConfig(); return { configured: !!(c.url && c.secret), last: c.last }; };
 
 router.get('/month', requirePermission('attendance.manage'), (req, res, next) => {
   try {
     const month = monthOf(req.query.month);
-    res.json({ ...monthSheet(month), today: todayVN(), units: MARK_UNITS, window: markWindow(req.user), pay_rule: { threshold: 27, over_rate: 1.5 }, sheet: sheetStatus() });
+    res.json({ ...monthSheet(month), today: todayVN(), units: MARK_UNITS, window: markWindow(req.user), self_mark: canSelfMark(req.user), pay_rule: { threshold: 27, over_rate: 1.5 }, sheet: sheetStatus() });
   } catch (err) { next(err); }
 });
 
@@ -173,7 +176,7 @@ router.post('/sync', requirePermission('attendance.manage'), async (req, res, ne
  * PUT /api/attendance/mark — quản lý tích công. body: { user_ids: [id…] (hoặc user_id), work_date,
  * units: 1 | 0.5 | 0 | null, note?, only_empty? }. units = 0 là Nghỉ; null là bỏ ô đã tích. `only_empty`
  * (tích cả cột một ngày) thì chỉ tích những người chưa có công ngày đó. Có nhật ký thay đổi.
- * Quản lý không tự tích công cho chính mình (trừ chủ cửa hàng).
+ * Quản lý không tự tích công cho chính mình (trừ chủ cửa hàng và kế toán — 09/12/2026, vẫn theo giờ chấm công).
  */
 router.put('/mark', requirePermission('attendance.manage'), async (req, res, next) => {
   try {
@@ -201,7 +204,7 @@ router.put('/mark', requirePermission('attendance.manage'), async (req, res, nex
     if (people.length !== ids.length) throw new HttpError(400, 'Có người không phải nhân viên.', { user_id: 'Không tìm thấy nhân viên.' });
     const untracked = people.filter((p) => p.attendance_tracked === 0);
     if (untracked.length) throw new HttpError(400, `${untracked.map((p) => p.full_name).join(', ')} không cần chấm công (bỏ tích ở Quản trị → Nhân viên).`, { user_id: 'Người này không cần chấm công.' });
-    if (req.user.role !== 'admin' && ids.includes(req.user.id)) {
+    if (ids.includes(req.user.id) && !canSelfMark(req.user)) {
       throw new HttpError(403, 'Bạn không tự chấm công cho chính mình được. Vui lòng nhờ chủ cửa hàng.');
     }
 
