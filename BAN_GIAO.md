@@ -2056,6 +2056,17 @@ Thay cho cách sáng 01/12 (Bồ Sơn thiếu thì tự trừ ngay ở cửa hà
 - **Máy chủ Turso giả** `backend/test/fake-turso.mjs`: nói giao thức Hrana v3 qua HTTP (`/v3/pipeline`, `/v3/cursor`, có `describe` khi prepare) như Turso, phía sau là SQLite. Chạy bất kỳ bộ kiểm thử nào qua đó: `TEST_TURSO=1 node test/inventory.mjs` (thêm `SHOW_SERVER_ERRORS=1 FAKE_TURSO_LOG=1` để xem lỗi máy chủ). Đã chạy qua Turso giả: inventory 90, isolated 281, attendance 41, debts 82, returns 38, group-order 22, prices 34, sheets 19, business 26, discount-codes 28, manual-orders 26 — đều đạt (security.mjs có bài tự dựng database riêng nên không hợp chế độ này).
 - **Chốt chặn**: `test/bindings.mjs` quét `backend/src` — tên cột (`AS …`) trùng từ khoá SQL thì báo lỗi.
 
+## Khung chat tư vấn gạo — bấm vào cô bé mascot (12/12/2026)
+
+- Khách bấm vào cô bé ở góc màn hình → mở khung chat "Bé Gạo tư vấn" (điện thoại: khung gần hết màn hình, ngay trên thanh tab). Có sẵn gợi ý: gạo dẻo thơm, gạo nếp nấu xôi, phí giao hàng, hướng dẫn đặt hàng (4 bước, trả lời tại chỗ). Gợi ý sản phẩm hiện thành thẻ có ảnh, giá, nút **Thêm vào giỏ** và link **Xem giỏ hàng**. Lịch sử chat giữ trong phiên trình duyệt (chuyển trang / tải lại vẫn còn), nút "Hỏi lại từ đầu" để xoá. Bong bóng lời chào có thêm nút "Hỏi em nhé".
+- Máy chủ: `POST /api/chat` (backend/src/routes/chat.js, backend/src/chat.js). Giới hạn 20 câu / 15 phút / IP; câu hỏi tối đa 600 ký tự; chỉ nhận vai user/assistant.
+- **Hai chế độ:**
+  - *Cơ bản (đang chạy, miễn phí):* chưa có `ANTHROPIC_API_KEY` thì trả lời theo từ khoá — phí ship 10.000đ / miễn phí từ 100.000đ, số liên hệ trong Cài đặt trang chủ, cách thanh toán, cách đặt hàng, gợi ý hàng khớp tên (gõ không dấu cũng được). Có tiếng Việt / Anh / Trung.
+  - *AI (cần chủ cửa hàng bật):* thêm `ANTHROPIC_API_KEY` trên Vercel → Settings → Environment Variables rồi Redeploy. Dịch vụ của Anthropic **tính phí theo lượt dùng**. Mặc định mô hình `claude-opus-5-5`, ước khoảng 1–3 xu Mỹ (khoảng 250–750đ) một câu trả lời (phần danh mục được lưu đệm nên rẻ hơn từ câu thứ hai); `CHAT_MODEL=claude-haiku-5-5` rẻ hơn nhiều. `CHAT_DAILY_LIMIT` (mặc định 500 câu / ngày) chặn chi phí; quá hạn mức, khoá sai hoặc dịch vụ lỗi thì tự về chế độ cơ bản, khách không thấy lỗi.
+- Trợ lý AI chỉ được đọc: tên, giá bán, quy cách, còn / hết hàng, xuất xứ, mô tả, phí giao, khung giờ giao, số liên hệ và địa chỉ cơ sở. **Không** có giá nhập, số tồn chính xác, giá sỉ hay số tài khoản ngân hàng. Mã sản phẩm AI nêu được máy chủ đối chiếu với danh mục thật trước khi hiện thẻ; giá trên thẻ lấy từ database, đơn hàng vẫn do máy chủ tính lại như cũ. Lời trợ lý hiện dạng chữ thường (không HTML).
+- Nội dung khách gõ vào chat được gửi tới Anthropic khi bật chế độ AI; khung chat có dòng nhắc không gửi mật khẩu hay thông tin ngân hàng.
+- Kiểm thử: `npm --prefix backend run test:chat` (24 mục, có máy chủ Anthropic giả trên máy nên không tốn tiền; chạy thêm `TEST_TURSO=1` qua Turso giả).
+
 ## Tự kiểm tra an toàn
 
 Có hai nhóm việc: nhóm máy kiểm tra hộ được, và nhóm chỉ chủ cửa hàng kiểm tra được.

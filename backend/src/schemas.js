@@ -406,6 +406,11 @@ add('closing', 'POST', /^\/?$/, obj({
   day: z.string().max(10), location: z.enum(['KH_BS', 'KH_NC']).optional(), counts: z.record(z.string().max(7), z.union([z.number(), z.string().max(7)])).optional(), note: optionalText(1000),
   extras: z.array(obj({ type: z.enum(['in', 'out']), label: z.string().max(200), amount: z.union([z.number(), z.string().max(14)]) })).max(50).optional(),
 }));
+// Khung chat tư vấn: lịch sử ngắn, giới hạn độ dài; độ dài câu hỏi cuối kiểm tra thêm trong routes/chat.js.
+add('chat', 'POST', /^\/?$/, obj({
+  messages: z.array(obj({ role: z.enum(['user', 'assistant']), content: text(2400) })).min(1).max(30),
+  lang: z.enum(['vi', 'en', 'zh']).optional(),
+}));
 
 export function validateRoutes(group) {
   return (req, res, next) => {

@@ -1,5 +1,10 @@
-import { useEffect, useState } from 'react';
+import { Suspense, lazy, useCallback, useEffect, useState } from 'react';
 import { useI18n } from '../i18n/index.jsx';
+
+// Khung chat chỉ tải khi khách bấm vào cô bé (12/12/2026).
+const ChatAssistant = lazy(() => import('./ChatAssistant.jsx'));
+const CHAT_OPEN_KEY = 'gao_chat_open';
+const readChatOpen = () => { try { return sessionStorage.getItem(CHAT_OPEN_KEY) === '1'; } catch { return false; } };
 
 const SHOW_AFTER_MS = 1200;
 const HIDE_AFTER_MS = 12000;
@@ -25,8 +30,8 @@ const rememberSeen = (scene) => {
 };
 
 /**
- * Cô bé ở góc màn hình. Mỗi trang tự nói câu đầu tiên một lần mỗi lượt vào; bấm vào cô để nghe tiếp
- * (trang có nhiều bước thì mỗi lần bấm là bước kế tiếp, hết thì quay lại bước 1).
+ * Cô bé ở góc màn hình. Mỗi trang tự nói câu đầu tiên một lần mỗi lượt vào (trang có nhiều bước thì bấm
+ * "Tiếp" trong bong bóng). Bấm vào cô bé thì mở khung chat tư vấn (12/12/2026); chuyển trang khung chat vẫn mở.
  */
 export default function Mascot({ scene = 'greet' }) {
   const { t } = useI18n();
@@ -59,11 +64,18 @@ export default function Mascot({ scene = 'greet' }) {
     return () => window.removeEventListener('scroll', onScroll);
   }, []);
 
-  const next = () => { setPeek(true); setStep((cur) => (steps ? (cur + 1) % lines.length : cur < 0 ? 0 : -1)); };
-  const open = step >= 0;
+  const next = () => setStep((cur) => (steps ? (cur + 1) % lines.length : cur < 0 ? 0 : -1));
+  const [chatOpen, setChatOpen] = useState(readChatOpen);
+  useEffect(() => {
+    try { sessionStorage.setItem(CHAT_OPEN_KEY, chatOpen ? '1' : '0'); } catch { /* chặn lưu thì thôi */ }
+  }, [chatOpen]);
+  const openChat = () => { setPeek(true); setStep(-1); setChatOpen((cur) => !cur); };
+  const closeChat = useCallback(() => setChatOpen(false), []);
+  const open = step >= 0 && !chatOpen;
 
   return (
-    <aside className={`mascot${scrolled && !peek ? ' tucked' : ''}`} aria-label={t('mascot.aria')}>
+    <>
+    <aside className={`mascot${scrolled && !peek && !chatOpen ? ' tucked' : ''}${chatOpen ? ' chatting' : ''}`} aria-label={t('mascot.aria')}>
       {open && (
         <div className="mascot-bubble" role="status">
           {steps && <small className="mascot-step">{t('mascot.step', { n: step + 1, total: lines.length })}</small>}
@@ -73,16 +85,22 @@ export default function Mascot({ scene = 'greet' }) {
               {step === lines.length - 1 ? t('mascot.restart') : t('mascot.next')}
             </button>
           )}
+          <button type="button" className="mascot-ask" onClick={openChat}>{t('chat.open')}</button>
           <button type="button" className="mascot-close" aria-label={t('mascot.close')} onClick={() => setStep(-1)}>×</button>
         </div>
       )}
-      <button type="button" className="mascot-figure" aria-label={steps ? t('mascot.help') : t(lines[0])} aria-expanded={open} onClick={next}>
+      <button type="button" className="mascot-figure" aria-label={t('chat.openAria')} aria-expanded={chatOpen} aria-haspopup="dialog" onClick={openChat}>
         <img src="/mascot/body.webp" alt="" width="280" height="426" decoding="async" />
         <span className="mascot-head">
           <img src="/mascot/head.webp" alt="" width="280" height="426" decoding="async" />
           <img src="/mascot/blink.webp" alt="" className="mascot-blink" width="280" height="426" decoding="async" />
         </span>
+        <span className="mascot-chat-badge" aria-hidden="true">
+          <svg viewBox="0 0 24 24" width="16" height="16"><path d="M4 5h16v10H9l-5 4z" fill="currentColor" /></svg>
+        </span>
       </button>
     </aside>
+    {chatOpen && <Suspense fallback={null}><ChatAssistant onClose={closeChat} /></Suspense>}
+    </>
   );
 }

@@ -11,7 +11,7 @@ router.use(validateRoutes('products'));
 // Không có cost_price: giá nhập là thông tin nội bộ của cửa hàng.
 // Tồn khách thấy là tồn ở kho bán online của từng sản phẩm (mặc định Kho Bồ Sơn, 19/11/2026); số lẻ làm tròn
 // xuống, số âm (bán quầy vượt tồn) hiện 0.
-const PUBLIC_COLUMNS = `id, name, description, origin, price, original_price, unit, CAST(MAX(${ONLINE_STOCK_SQL}, 0) AS INTEGER) AS stock, `
+export const PUBLIC_COLUMNS = `id, name, description, origin, price, original_price, unit, CAST(MAX(${ONLINE_STOCK_SQL}, 0) AS INTEGER) AS stock, `
   + 'image_url, is_active, category, points_per_unit, weight_kg, upsell_rank, created_at';
 
 /** Bỏ ý nghĩa đặc biệt của % và _ để khách gõ ký tự nào cũng chỉ là tìm kiếm chữ. */

@@ -28,6 +28,7 @@ import wholesaleRoutes from './routes/wholesale.js';
 import inventoryRoutes from './routes/inventory.js';
 import priceRoutes from './routes/prices.js';
 import customerProfileRoutes from './routes/customer-profiles.js';
+import chatRoutes from './routes/chat.js';
 import { HttpError } from './validate.js';
 import imageRoutes from './routes/images.js';
 import { trustedProxy, originAllowed, protectBrowserRequests } from './security.js';
@@ -114,6 +115,8 @@ app.post('/api/orders/track', rateLimit({ ...limiterOptions, windowMs: 15 * 60 *
 app.post('/api/orders/discount-code', rateLimit({ ...limiterOptions, windowMs: 15 * 60 * 1000, limit: 30 }));
 // Nút "Gửi thông báo thử nghiệm": đủ để thử vài lần, không đủ để spam máy chủ push.
 app.post('/api/push/test', rateLimit({ ...limiterOptions, windowMs: 10 * 60 * 1000, limit: 10 }));
+// Khung chat tư vấn: đủ cho khách hỏi chuyện thoải mái, không đủ để dùng máy chủ làm chatbot miễn phí.
+app.post('/api/chat', rateLimit({ ...limiterOptions, windowMs: 15 * 60 * 1000, limit: 20 }));
 
 app.use('/api/auth', authRoutes);
 app.use('/api/products', productRoutes);
@@ -136,6 +139,7 @@ app.use('/api/attendance', attendanceRoutes);
 app.use('/api/admin', adminRoutes);
 app.use('/api/push', pushRoutes);
 app.use('/api/retail', retailRoutes);
+app.use('/api/chat', chatRoutes);
 
 // Render preview deploys run the React app and API together. Keeping this
 // opt-in means local development can continue to use Vite's dev server.

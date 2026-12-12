@@ -3,7 +3,9 @@
   "version": "1.0.0",
   "private": true,
   "overrides": {
-    "exceljs": { "uuid": "^11.1.1" }
+    "exceljs": {
+      "uuid": "^11.1.1"
+    }
   },
   "type": "module",
   "scripts": {
@@ -41,9 +43,11 @@
     "test:geocode": "node test/geocode.mjs",
     "test:prices": "node test/prices.mjs",
     "test:sheets": "node test/sheets.mjs",
+    "test:chat": "node test/chat.mjs",
     "check:live": "node test/live-security.mjs"
   },
   "dependencies": {
+    "@anthropic-ai/sdk": "^1.20.0",
     "bcryptjs": "^2.4.3",
     "better-sqlite3": "^13.0.3",
     "cors": "^2.8.5",

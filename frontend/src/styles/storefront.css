@@ -275,3 +275,49 @@
 .osp-zalo b { margin-right: 4px; font-weight: 900; }
 .osp-back { justify-self: center; color: var(--green-900, #24553b); font-size: .84rem; font-weight: 700; }
 @media (max-width: 380px) { .osp-hero { grid-template-columns: 78px minmax(0, 1fr); } .osp-hero img { width: 78px; } .osp-hero h1 { font-size: 1.2rem; } }
+
+/* ---------- Khung chat tư vấn mở từ cô bé mascot (12/12/2026) ---------- */
+.mascot-chat-badge { position: absolute; top: 30%; left: -6px; display: grid; place-items: center; width: 28px; height: 28px; border: 2px solid #fff; border-radius: 50%; background: var(--green-950); color: var(--gold); box-shadow: 0 2px 6px rgba(34, 48, 38, .3); }
+.mascot.chatting .mascot-chat-badge { background: var(--gold); color: var(--green-950); }
+.mascot-bubble .mascot-ask { margin: 6px 0 0 6px; padding: 3px 10px; border: 0; border-radius: 99px; background: var(--green-950); color: #fff; font-size: .76rem; font-weight: 800; cursor: pointer; }
+.chat-panel { position: fixed; right: 124px; bottom: calc(var(--stack, 0px) + 16px); z-index: var(--z-toast); display: flex; flex-direction: column; width: min(380px, calc(100vw - 140px)); height: min(560px, calc(100dvh - var(--stack, 0px) - 120px)); overflow: hidden; border: 1.5px solid var(--gold); border-radius: 18px; background: #fffaf0; box-shadow: 0 16px 40px rgba(34, 48, 38, .28); animation: mascot-pop .22s ease-out; }
+.chat-head { display: flex; align-items: center; gap: 10px; padding: 10px 8px 10px 12px; background: var(--green-950); color: #fff; }
+.chat-head div { flex: 1; min-width: 0; }
+.chat-head strong { display: block; font-size: .98rem; }
+.chat-head small { display: block; color: rgba(255, 255, 255, .75); font-size: .76rem; }
+.chat-avatar { width: 40px; height: 40px; flex: 0 0 auto; border-radius: 50%; background: #fffaf0; object-fit: cover; object-position: 50% 12%; }
+.chat-reset { padding: 4px 10px; border: 1px solid rgba(255, 255, 255, .5); border-radius: 99px; background: none; color: #fff; font-size: .74rem; font-weight: 700; cursor: pointer; }
+.chat-close { width: 36px; height: 36px; border: 0; border-radius: 50%; background: none; color: #fff; font-size: 1.4rem; line-height: 1; cursor: pointer; }
+.chat-list { flex: 1; display: flex; flex-direction: column; gap: 8px; padding: 12px; overflow-y: auto; overscroll-behavior: contain; }
+.chat-msg { max-width: 88%; }
+.chat-msg p { margin: 0; padding: 8px 12px; border-radius: 14px; font-size: .9rem; line-height: 1.45; white-space: pre-wrap; overflow-wrap: anywhere; }
+.chat-msg.bot p { border: 1px solid var(--border); border-bottom-left-radius: 4px; background: #fff; color: var(--green-950); }
+.chat-msg.me { align-self: flex-end; }
+.chat-msg.me p { border-bottom-right-radius: 4px; background: var(--green-950); color: #fff; }
+.chat-msg.typing { display: flex; gap: 4px; padding: 12px 14px; border: 1px solid var(--border); border-radius: 14px; background: #fff; }
+.chat-msg.typing span { width: 7px; height: 7px; border-radius: 50%; background: var(--muted); animation: chat-dot 1s ease-in-out infinite; }
+.chat-msg.typing span:nth-child(2) { animation-delay: .15s; }
+.chat-msg.typing span:nth-child(3) { animation-delay: .3s; }
+@keyframes chat-dot { 0%, 100% { opacity: .3; transform: none; } 50% { opacity: 1; transform: translateY(-3px); } }
+.chat-products { display: grid; gap: 6px; margin-top: 6px; }
+.chat-product { display: grid; grid-template-columns: 52px 1fr auto; align-items: center; gap: 8px; padding: 6px; border: 1px solid var(--border); border-radius: 12px; background: #fff; }
+.chat-product picture, .chat-product img { display: block; width: 52px; height: 52px; border-radius: 8px; object-fit: cover; }
+.chat-product div { min-width: 0; }
+.chat-product b { display: block; overflow: hidden; color: var(--green-950); font-size: .84rem; text-overflow: ellipsis; white-space: nowrap; }
+.chat-product span { display: block; color: var(--green-800, #2f5a3c); font-size: .8rem; font-weight: 700; }
+.chat-product small { color: #a33; font-size: .74rem; font-weight: 700; }
+.chat-product .btn { min-height: 36px; padding: 4px 10px; font-size: .78rem; white-space: nowrap; }
+.chat-cart-link { justify-self: start; color: var(--green-950); font-size: .84rem; font-weight: 800; }
+.chat-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 2px; }
+.chat-chips button { padding: 6px 12px; border: 1.5px solid var(--gold); border-radius: 99px; background: #fff; color: var(--green-950); font-size: .82rem; font-weight: 700; cursor: pointer; }
+.chat-form { display: flex; align-items: flex-end; gap: 6px; padding: 8px 8px 4px; border-top: 1px solid var(--border); background: #fff; }
+.chat-form textarea { flex: 1; min-height: 40px; max-height: 110px; padding: 9px 12px; border: 1.5px solid var(--border); border-radius: 12px; font: inherit; font-size: 16px; resize: none; field-sizing: content; }
+.chat-send { display: grid; place-items: center; width: 42px; height: 42px; flex: 0 0 auto; border: 0; border-radius: 50%; background: var(--gold); color: var(--green-950); cursor: pointer; }
+.chat-send:disabled { opacity: .45; cursor: default; }
+.chat-note { margin: 0; padding: 2px 12px 8px; background: #fff; color: var(--muted); font-size: .7rem; line-height: 1.35; }
+@media (max-width: 780px) {
+  /* Điện thoại: khung chat rộng gần hết màn hình, nằm ngay trên thanh tab; cô bé ẩn đi cho đỡ chật. */
+  .chat-panel { left: 8px; right: 8px; bottom: calc(var(--stack, 0px) + 8px); width: auto; height: min(560px, calc(100dvh - var(--stack, 0px) - 80px)); }
+  .mascot.chatting { display: none; }
+}
+@media print { .chat-panel { display: none; } }

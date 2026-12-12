@@ -125,6 +125,8 @@ export const api = {
     return request(`/products${query ? `?${query}` : ''}`, { signal });
   },
   product: (id) => request(`/products/${id}`),
+  /** Khung chat tư vấn (mascot): { messages: [{ role, content }], lang } → { reply, products, mode }. */
+  chat: (payload, { signal } = {}) => request('/chat', { method: 'POST', body: payload, signal }),
   /** Ảnh banner trang chủ và các cài đặt công khai khác. */
   storefront: () => request('/settings/storefront'),
   adminBusiness: () => request('/admin/settings/business', { auth: true }),
