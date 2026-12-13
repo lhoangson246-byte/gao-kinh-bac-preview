@@ -2067,6 +2067,32 @@ Thay cho cách sáng 01/12 (Bồ Sơn thiếu thì tự trừ ngay ở cửa hà
 - Nội dung khách gõ vào chat được gửi tới Anthropic khi bật chế độ AI; khung chat có dòng nhắc không gửi mật khẩu hay thông tin ngân hàng.
 - Kiểm thử: `npm --prefix backend run test:chat` (24 mục, có máy chủ Anthropic giả trên máy nên không tốn tiền; chạy thêm `TEST_TURSO=1` qua Turso giả).
 
+## Bảng tin trong "Về chúng tôi" — giá gạo và bài viết chuẩn SEO (13/12/2026)
+
+- Khách: tab mới **Bảng tin** trong Về chúng tôi (menu "Về chúng tôi" vẫn sáng khi đang đọc tin).
+  - `/bang-tin`: danh sách bài. Chuyên mục: `/bang-tin/chuyen-muc/gia-gao`, `kien-thuc`, `tin-tuc`.
+  - `/bang-tin/gia-gao-hom-nay`: bảng giá bán lẻ các loại gạo, **tự cập nhật** theo giá đang bán. Không cần viết bài; không có giá nhập, không có tồn.
+  - `/bang-tin/<đường-dẫn>`: từng bài, kèm bài liên quan và link về trang giá hôm nay / trang đặt hàng.
+- Quản trị → **Bảng tin** (chỉ chủ cửa hàng; mọi thao tác ghi Nhật ký):
+  - Viết bài: tiêu đề, chuyên mục, đường dẫn tự tạo không dấu (sửa được), mô tả ngắn, ảnh bìa, nội dung.
+  - Nội dung gõ chữ thường: `## mục`, `- gạch đầu dòng`, `**đậm**`, `[chữ](/link)`, chèn ảnh.
+  - Tuỳ chọn **đính kèm bảng giá hôm nay**: chụp giá lúc lưu, giữ nguyên trong bài dù sau này đổi giá. Hợp với bài "giá gạo tuần này".
+  - Có ô xem trước trên Google và danh sách gợi ý SEO (độ dài tiêu đề / mô tả, số chữ, có mục, có link nội bộ, có ảnh bìa).
+  - Nút: Đăng / Lưu nháp / Gỡ / Xoá. Bài nháp khách không thấy.
+- SEO (máy chủ dựng sẵn HTML, Google đọc được không cần chạy JavaScript):
+  - Các đường dẫn `/bang-tin…`, `/sitemap.xml`, `/robots.txt` được vercel.json chuyển về hàm API.
+  - Mỗi trang có sẵn `<title>`, meta description, canonical về https://gaokinhbac.com, Open Graph / Twitter (ảnh khi chia sẻ Zalo / Facebook), nội dung bài trong `#root`.
+  - JSON-LD: BlogPosting + BreadcrumbList cho bài; CollectionPage cho danh sách; Product/Offer (VND) + thông tin cửa hàng cho trang giá hôm nay.
+  - `/sitemap.xml`: trang chủ, bảng tin, chuyên mục, giới thiệu, từng bài đã đăng. `/robots.txt`: chặn /api, /quan-tri, giỏ hàng, đặt hàng, tài khoản. RSS: `/bang-tin/rss.xml`.
+  - Khách mở link xong React vẽ lại trang như bình thường.
+  - Trang được CDN giữ 2 phút. Sửa bài xong, tối đa khoảng 2 phút sau mới thấy trên link công khai.
+- Việc chủ cửa hàng nên làm (cần tài khoản Google của cửa hàng, em không tự làm):
+  1. Vào Google Search Console, thêm `gaokinhbac.com` (xác minh bằng bản ghi TXT ở Nhân Hòa).
+  2. Gửi `https://gaokinhbac.com/sitemap.xml`.
+  3. Đăng bài đều đặn (ví dụ mỗi tuần một bài giá gạo), mỗi bài nhắm một cụm từ khách hay tìm.
+- Kỹ thuật: bảng `news_posts`, schema `schema:2026-12-13-v1`. Code ở `backend/src/news.js`, `backend/src/seo.js`, `backend/src/routes/news.js`, `frontend/src/pages/News.jsx`, `frontend/src/components/NewsManager.jsx`. Nội dung bài không nhận HTML: máy chủ tách thành khối, link `javascript:` bị bỏ. Service worker v9 không lưu trang bảng tin / sitemap làm bản offline.
+- Kiểm thử: `npm --prefix backend run test:news` (35 mục, chạy thêm `TEST_TURSO=1`).
+
 ## Tự kiểm tra an toàn
 
 Có hai nhóm việc: nhóm máy kiểm tra hộ được, và nhóm chỉ chủ cửa hàng kiểm tra được.

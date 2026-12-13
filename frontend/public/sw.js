@@ -1,7 +1,7 @@
 // Service worker cho PWA "Gạo Kinh Bắc".
 // Nguyên tắc: KHÔNG bao giờ lưu đệm dữ liệu API — giá, tồn kho và đơn hàng
 // phải luôn lấy mới từ máy chủ.
-const CACHE_NAME = 'gao-kinh-bac-v8';   // v8 (04/12/2026): logo nét cao, favicon
+const CACHE_NAME = 'gao-kinh-bac-v9';   // v9 (13/12/2026): bảng tin; v8: logo nét cao, favicon
 const APP_SHELL = ['/', '/manifest.webmanifest', '/icon-192.png', '/icon-512.png'];
 
 self.addEventListener('install', (event) => {
@@ -47,7 +47,8 @@ self.addEventListener('fetch', (event) => {
     event.respondWith(
       fetch(request)
         .then((response) => {
-          if (response.ok) {
+          // Chỉ lưu khung ứng dụng thường: trang bảng tin dựng sẵn và sitemap / robots (XML, chữ) không dùng làm bản offline.
+          if (response.ok && (response.headers.get('content-type') || '').includes('text/html') && !url.pathname.startsWith('/bang-tin')) {
             const copy = response.clone();
             caches.open(CACHE_NAME).then((cache) => cache.put('/', copy));
           }

@@ -13,7 +13,10 @@ export default function Navbar() {
   const { t } = useI18n();
   const navigate = useNavigate();
   // Trang đặt hàng nhanh có thanh "Đặt hàng ngay" riêng ở đáy màn hình.
-  const quickCheckout = useLocation().pathname === '/dat-nhanh';
+  const { pathname } = useLocation();
+  const quickCheckout = pathname === '/dat-nhanh';
+  // Bảng tin nằm trong mục "Về chúng tôi".
+  const onNews = pathname.startsWith('/bang-tin');
 
   return (
     <>
@@ -32,7 +35,7 @@ export default function Navbar() {
                 {t('nav.cart')} {count > 0 && <span className="badge">{count}</span>}
               </NavLink>
               {user ? <NavLink to="/don-hang">{t('nav.orders')}</NavLink> : <NavLink to="/tra-cuu-don">{t('nav.track')}</NavLink>}
-              <NavLink to="/ve-chung-toi">{t('nav.about')}</NavLink>
+              <NavLink to="/ve-chung-toi" className={({ isActive }) => (isActive || onNews ? 'active' : '')}>{t('nav.about')}</NavLink>
             </nav>
 
             <div className="nav-auth">
@@ -71,7 +74,7 @@ export default function Navbar() {
         <NavLink to="/gio-hang"><CartIcon /><small>{t('nav.tabCart')}</small>{count > 0 && <b>{count}</b>}</NavLink>
         {/* Chưa đăng nhập thì "Đơn hàng" mở trang tra cứu đơn bằng số điện thoại. */}
         <NavLink to={user ? '/don-hang' : '/tra-cuu-don'}><OrdersIcon /><small>{t('nav.tabOrders')}</small></NavLink>
-        <NavLink to="/ve-chung-toi"><AboutIcon /><small>{t('nav.tabAbout')}</small></NavLink>
+        <NavLink to="/ve-chung-toi" className={({ isActive }) => (isActive || onNews ? 'active' : '')}><AboutIcon /><small>{t('nav.tabAbout')}</small></NavLink>
         {isStaff ? (
           <NavLink to="/quan-tri"><AdminIcon /><small>{t('nav.tabAdmin')}</small></NavLink>
         ) : (

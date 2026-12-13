@@ -25,6 +25,7 @@ const Admin = lazy(() => import('./pages/Admin.jsx'));
 const Retail = lazy(() => import('./pages/Retail.jsx'));
 const TrackOrder = lazy(() => import('./pages/TrackOrder.jsx'));
 const About = lazy(() => import('./pages/About.jsx'));
+const News = lazy(() => import('./pages/News.jsx'));
 const Delivery = lazy(() => import('./pages/Delivery.jsx'));
 const Debts = lazy(() => import('./pages/Debts.jsx'));
 const DayClosing = lazy(() => import('./pages/DayClosing.jsx'));
@@ -91,6 +92,8 @@ export default function App() {
 
   // Tiêu đề tab đổi theo trang và theo ngôn ngữ đang chọn.
   useEffect(() => {
+    // Bảng tin tự đặt tiêu đề / mô tả theo từng bài (pages/News.jsx).
+    if (location.pathname.startsWith('/bang-tin')) return;
     const key = PAGE_TITLES[location.pathname];
     const page = ADMIN_TITLES[location.pathname] || (key && t(key));
     document.title = page ? `${page} · Gạo Kinh Bắc` : t('title.default');
@@ -161,6 +164,9 @@ export default function App() {
           <Route path="/tra-cuu-don" element={<TrackOrder />} />
           <Route path="/ve-chung-toi" element={<About />} />
           <Route path="/ve-chung-toi/danh-gia" element={<About />} />
+          <Route path="/bang-tin" element={<News />} />
+          <Route path="/bang-tin/chuyen-muc/:category" element={<News />} />
+          <Route path="/bang-tin/:slug" element={<News />} />
           <Route
             path="/dat-hang"
             element={<ProtectedRoute><Checkout /></ProtectedRoute>}

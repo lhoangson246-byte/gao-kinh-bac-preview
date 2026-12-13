@@ -14,6 +14,7 @@ const RevenueReport = lazy(() => import('../components/RevenueReport.jsx'));
 const CustomerManager = lazy(() => import('../components/CustomerManager.jsx'));
 const ActivityLog = lazy(() => import('../components/ActivityLog.jsx'));
 const AboutManager = lazy(() => import('../components/AboutManager.jsx'));
+const NewsManager = lazy(() => import('../components/NewsManager.jsx'));
 const DiscountCodeManager = lazy(() => import('../components/DiscountCodeManager.jsx'));
 const StaffManager = lazy(() => import('../components/StaffManager.jsx'));
 const WholesaleManager = lazy(() => import('../components/WholesaleManager.jsx'));
@@ -84,7 +85,7 @@ const NEXT_STEP = {
 /** Các mục của trang quản trị và quyền cần có. null = chỉ chủ cửa hàng. */
 const TAB_ACCESS = {
   orders: 'orders.view', products: 'products.manage', customers: 'customers.manage', revenue: 'revenue.view',
-  wholesale: 'wholesale.manage', activity: null, codes: null, about: null, staff: null, update: null,
+  wholesale: 'wholesale.manage', activity: null, codes: null, about: null, news: null, staff: null, update: null,
 };
 
 export default function Admin() {
@@ -581,6 +582,9 @@ export default function Admin() {
           {allowed('about') && <button className={tab === 'about' ? 'active' : ''} onClick={() => setTab('about')}>
             <span aria-hidden="true">✦</span><span>Về chúng tôi<small>Giấy tờ và đánh giá</small></span>
           </button>}
+          {allowed('news') && <button className={tab === 'news' ? 'active' : ''} onClick={() => setTab('news')}>
+            <span aria-hidden="true">✎</span><span>Bảng tin<small>Giá gạo, bài viết SEO</small></span>
+          </button>}
           {allowed('staff') && <button className={tab === 'staff' ? 'active' : ''} onClick={() => setTab('staff')}>
             <span aria-hidden="true">☷</span><span>Nhân viên<small>Tài khoản và quyền</small></span>
           </button>}
@@ -615,7 +619,7 @@ export default function Admin() {
             <PageLoadBoundary key={tab}>
             <Suspense fallback={<div className="loading-state" role="status"><span></span>Đang mở chức năng…</div>}>
             <>
-              {!['revenue', 'customers', 'activity', 'about', 'codes', 'staff', 'wholesale', 'update'].includes(tab) && (
+              {!['revenue', 'customers', 'activity', 'about', 'news', 'codes', 'staff', 'wholesale', 'update'].includes(tab) && (
               <div className="admin-page-heading">
                 <div>
                   <p className="eyebrow dark"><span></span>{tab === 'orders' ? 'Công việc hôm nay' : 'Quản lý gian hàng'}</p>
@@ -666,6 +670,15 @@ export default function Admin() {
                 </div>
               </div>
               )}
+              {tab === 'news' && (
+              <div className="admin-page-heading">
+                <div>
+                  <p className="eyebrow dark"><span></span>Về chúng tôi</p>
+                  <h1>Bảng tin</h1>
+                  <p>Bài cập nhật giá gạo, kiến thức chọn gạo, tin cửa hàng — mỗi bài có trang riêng chuẩn SEO để khách tìm thấy trên Google.</p>
+                </div>
+              </div>
+              )}
               {tab === 'about' && (
               <div className="admin-page-heading">
                 <div>
@@ -675,7 +688,7 @@ export default function Admin() {
                 </div>
               </div>
               )}
-              {!['revenue', 'customers', 'activity', 'about', 'codes', 'staff', 'wholesale', 'update'].includes(tab) && stats && (
+              {!['revenue', 'customers', 'activity', 'about', 'news', 'codes', 'staff', 'wholesale', 'update'].includes(tab) && stats && (
                 <section className="stats" aria-label="Thống kê cửa hàng">
                   <div className="stat urgent"><span>Đơn cần xác nhận</span><strong>{pendingCount}</strong><small>Nên xử lý trước</small></div>
                   <div className="stat"><span>Tổng đơn hàng</span><strong>{stats.orders}</strong><small>Tất cả thời gian</small></div>
@@ -684,7 +697,7 @@ export default function Admin() {
                 </section>
               )}
 
-              {canProducts && !['revenue', 'customers', 'activity', 'about', 'codes', 'staff', 'wholesale', 'update'].includes(tab) && stats?.missingPrice > 0 && (
+              {canProducts && !['revenue', 'customers', 'activity', 'about', 'news', 'codes', 'staff', 'wholesale', 'update'].includes(tab) && stats?.missingPrice > 0 && (
                 <div className="alert warning" role="status">
                   <strong>{stats.missingPrice} loại gạo chưa có giá bán.</strong>{' '}
                   Khách nhìn thấy sản phẩm nhưng chưa đặt mua được.{' '}
@@ -704,6 +717,7 @@ export default function Admin() {
 
               {tab === 'activity' ? <ActivityLog />
                 : tab === 'about' ? <AboutManager />
+                : tab === 'news' ? <NewsManager />
                 : tab === 'update' ? <BusinessUpdate />
                 : tab === 'codes' ? <DiscountCodeManager />
                 : tab === 'staff' ? <StaffManager />

@@ -59,6 +59,7 @@ export default function About() {
         <nav className="about-tabs" aria-label={t('about.title')}>
           <NavLink to="/ve-chung-toi" end>{t('about.tabInfo')}</NavLink>
           <NavLink to="/ve-chung-toi/danh-gia">{t('about.tabReviews')}</NavLink>
+          <NavLink to="/bang-tin">{t('news.tab')}</NavLink>
         </nav>
       </header>
 

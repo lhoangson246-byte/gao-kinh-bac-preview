@@ -897,6 +897,27 @@ CREATE TABLE IF NOT EXISTS service_reviews (
 );
 `);
 
+// 13/12/2026: bảng tin trong "Về chúng tôi" — bài giá gạo, kiến thức, tin cửa hàng (chuẩn SEO, có trang riêng).
+// price_snapshot: bảng giá bán lẻ chụp lúc cửa hàng bấm đính kèm (JSON, chỉ tên / quy cách / giá bán).
+db.exec(`
+CREATE TABLE IF NOT EXISTS news_posts (
+  id              INTEGER PRIMARY KEY AUTOINCREMENT,
+  slug            TEXT NOT NULL UNIQUE,
+  title           TEXT NOT NULL,
+  summary         TEXT,
+  body            TEXT NOT NULL DEFAULT '',
+  category        TEXT NOT NULL DEFAULT 'tin-tuc' CHECK (category IN ('gia-gao', 'kien-thuc', 'tin-tuc')),
+  cover_image_url TEXT,
+  price_snapshot  TEXT,
+  is_published    INTEGER NOT NULL DEFAULT 0 CHECK (is_published IN (0, 1)),
+  published_at    TEXT,
+  author_id       INTEGER REFERENCES users(id) ON DELETE SET NULL,
+  created_at      TEXT NOT NULL DEFAULT (datetime('now')),
+  updated_at      TEXT NOT NULL DEFAULT (datetime('now'))
+);
+CREATE INDEX IF NOT EXISTS idx_news_posts_published ON news_posts (is_published, published_at);
+`);
+
 // 01/11/2026: mã giảm giá khách tự nhập khi đặt hàng. Mỗi đơn chỉ một khuyến mãi (đơn đầu hoặc mã).
 db.exec(`
 CREATE TABLE IF NOT EXISTS discount_codes (

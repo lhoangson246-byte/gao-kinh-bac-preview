@@ -29,6 +29,8 @@ import inventoryRoutes from './routes/inventory.js';
 import priceRoutes from './routes/prices.js';
 import customerProfileRoutes from './routes/customer-profiles.js';
 import chatRoutes from './routes/chat.js';
+import { adminNews, publicNews } from './routes/news.js';
+import seoRoutes from './seo.js';
 import { HttpError } from './validate.js';
 import imageRoutes from './routes/images.js';
 import { trustedProxy, originAllowed, protectBrowserRequests } from './security.js';
@@ -140,6 +142,11 @@ app.use('/api/admin', adminRoutes);
 app.use('/api/push', pushRoutes);
 app.use('/api/retail', retailRoutes);
 app.use('/api/chat', chatRoutes);
+app.use('/api/news', publicNews);
+app.use('/api/admin/news', adminNews);
+// Bảng tin dựng sẵn cho máy tìm kiếm + sitemap.xml / robots.txt (vercel.json chuyển các đường dẫn này về hàm API).
+app.use(['/bang-tin', '/sitemap.xml', '/robots.txt'], rateLimit({ ...limiterOptions, windowMs: 15 * 60 * 1000, limit: 300 }));
+app.use(seoRoutes);
 
 // Render preview deploys run the React app and API together. Keeping this
 // opt-in means local development can continue to use Vite's dev server.

@@ -248,6 +248,14 @@ export const api = {
   adminAboutCreateReview: (review) => request('/admin/about/reviews', { method: 'POST', auth: true, body: review }),
   adminAboutUpdateReview: (id, review) => request(`/admin/about/reviews/${id}`, { method: 'PUT', auth: true, body: review }),
   adminAboutDeleteReview: (id) => request(`/admin/about/reviews/${id}`, { method: 'DELETE', auth: true }),
+  /** Bảng tin (13/12/2026). */
+  news: (category = '') => request(`/news${category ? `?category=${encodeURIComponent(category)}` : ''}`),
+  newsToday: () => request('/news/gia-gao-hom-nay'),
+  newsPost: (slug) => request(`/news/${encodeURIComponent(slug)}`),
+  adminNews: () => request('/admin/news', { auth: true }),
+  adminNewsCreate: (post) => request('/admin/news', { method: 'POST', auth: true, body: post }),
+  adminNewsUpdate: (id, post) => request(`/admin/news/${id}`, { method: 'PUT', auth: true, body: post }),
+  adminNewsDelete: (id) => request(`/admin/news/${id}`, { method: 'DELETE', auth: true }),
   adminOrders: (status, { limit = 30, offset = 0, from = '', to = '', transfer = '' } = {}) => {
     const params = new URLSearchParams({ limit: String(limit), offset: String(offset) });
     if (transfer) params.set('transfer', transfer);
