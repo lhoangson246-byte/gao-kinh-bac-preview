@@ -29,12 +29,12 @@ export const congFor = (minutes) => {
 export const MARK_UNITS = [1, 0.5, 0];
 
 /**
- * Quy định chấm công (21/11/2026): chấm vào CUỐI NGÀY. Bảng chấm công chỉ mở từ 17h00 tới hết 24h00 cùng
+ * Quy định chấm công (21/11/2026; từ 14/12/2026 mở sớm hơn, lúc 16h00): chấm vào CUỐI NGÀY. Bảng chấm công chỉ mở từ 16h00 tới hết 24h00 cùng
  * ngày (giờ Việt Nam) cho kế toán / quản lý chấm và sửa công của chính ngày hôm đó; qua 24h là hết hạn,
  * không sửa được nữa. Chủ cửa hàng vẫn sửa được ngày cũ khi cần đính chính (có ghi nhật ký).
  */
-export const MARK_OPEN_MINUTES = 17 * 60;
-export const MARK_POLICY = 'Chấm công vào cuối ngày: mở lúc 17h00, đóng lúc 24h00 cùng ngày. Chỉ chấm và sửa được công của ngày hôm đó trước 24h00; quá hạn không sửa được.';
+export const MARK_OPEN_MINUTES = 16 * 60;
+export const MARK_POLICY = 'Chấm công vào cuối ngày: mở lúc 16h00, đóng lúc 24h00 cùng ngày. Chỉ chấm và sửa được công của ngày hôm đó trước 24h00; quá hạn không sửa được.';
 /** Giờ hiện tại theo giờ Việt Nam: { day, minutes }. ATTENDANCE_TEST_NOW=HH:MM chỉ dùng khi chạy kiểm thử. */
 function nowVN() {
   const now = new Date(Date.now() + 7 * 3600_000);
@@ -46,7 +46,7 @@ export function markWindow(user) {
   const { day, minutes } = nowVN();
   const owner = user?.role === 'admin';
   const open = minutes >= MARK_OPEN_MINUTES;
-  return { day, open, opens_at: '17:00', closes_at: '24:00', owner_override: owner, editable_day: open ? day : null, policy: MARK_POLICY };
+  return { day, open, opens_at: '16:00', closes_at: '24:00', owner_override: owner, editable_day: open ? day : null, policy: MARK_POLICY };
 }
 
 const router = Router();
@@ -151,7 +151,7 @@ function monthSheet(month) {
 }
 /** Trạng thái nối Google Sheet cho trang Chấm công (không lộ đường dẫn / mã bí mật). */
 /** Ai được tự tích công cho chính mình (09/12/2026): chủ cửa hàng và kế toán (quyền duyệt công nợ của kế toán).
- *  Kế toán vẫn theo giờ chấm công 17h00 – 24h00 như mọi người; quản lý khác vẫn phải nhờ người khác chấm. */
+ *  Kế toán vẫn theo giờ chấm công 16h00 – 24h00 như mọi người; quản lý khác vẫn phải nhờ người khác chấm. */
 export const canSelfMark = (user) => user?.role === 'admin' || can(user, 'debt.accounting');
 const sheetStatus = () => { const c = sheetsConfig(); return { configured: !!(c.url && c.secret), last: c.last }; };
 
@@ -191,13 +191,13 @@ router.put('/mark', requirePermission('attendance.manage'), async (req, res, nex
     else if (workDate > todayVN()) errors.work_date = 'Không chấm công trước cho ngày chưa tới.';
     if (units !== null && !MARK_UNITS.includes(units)) errors.units = 'Chỉ tích 1 công, 0,5 công hoặc Nghỉ.';
     if (Object.keys(errors).length) throw new HttpError(400, 'Dữ liệu chấm công chưa hợp lệ.', errors);
-    // Cửa sổ chấm công 17h00 – 24h00 của chính ngày hôm đó (chủ cửa hàng được đính chính ngày cũ).
+    // Cửa sổ chấm công 16h00 – 24h00 của chính ngày hôm đó (chủ cửa hàng được đính chính ngày cũ).
     const win = markWindow(req.user);
     if (!win.owner_override) {
       if (workDate !== win.day) {
         throw new HttpError(403, `Đã hết hạn chấm công ngày ${workDate.split('-').reverse().join('/')} (đóng lúc 24h00 cùng ngày). Cần sửa thì báo chủ cửa hàng.`, { work_date: 'Đã hết hạn chấm công.' });
       }
-      if (!win.open) throw new HttpError(403, 'Chấm công mở lúc 17h00 (cuối ca) và đóng lúc 24h00. Vui lòng quay lại sau 17h00.', { work_date: 'Chưa tới giờ chấm công.' });
+      if (!win.open) throw new HttpError(403, 'Chấm công mở lúc 16h00 (cuối ca) và đóng lúc 24h00. Vui lòng quay lại sau 16h00.', { work_date: 'Chưa tới giờ chấm công.' });
     }
 
     const people = db.prepare(`SELECT id, full_name, attendance_tracked FROM users WHERE id IN (${ids.map(() => '?').join(',')}) AND role IN ('staff', 'admin')`).all(...ids);

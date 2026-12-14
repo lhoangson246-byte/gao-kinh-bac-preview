@@ -2111,6 +2111,10 @@ Thay cho cách sáng 01/12 (Bồ Sơn thiếu thì tự trừ ngay ở cửa hà
 
 Kiểm thử: `npm run test:chat`, `npm run test:support` (thêm `TEST_TURSO=1` để chạy qua Turso giả).
 
+## Chấm công mở từ 16h00 (14/12/2026)
+
+Bảng chấm công mở lúc 16h00 thay cho 17h00, vẫn đóng lúc 24h00 cùng ngày. Giờ mở nằm ở `MARK_OPEN_MINUTES` trong `backend/src/routes/attendance.js`; các mục cũ ở trên ghi 17h00 không còn áp dụng.
+
 ## Tự kiểm tra an toàn
 
 Có hai nhóm việc: nhóm máy kiểm tra hộ được, và nhóm chỉ chủ cửa hàng kiểm tra được.

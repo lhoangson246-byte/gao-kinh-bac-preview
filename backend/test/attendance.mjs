@@ -1,6 +1,6 @@
 // Chấm công (từ 18/11/2026): CHỈ QUẢN LÝ tích 1 công / 0,5 công / Nghỉ cho nhân viên mỗi ngày và xem bảng
 // công cả tháng; nhân viên không tự chấm vào / ra nữa, chỉ xem công của mình.
-// 21/11/2026: chấm vào cuối ngày — bảng mở 17h00, đóng 24h00 cùng ngày (chủ cửa hàng được đính chính ngày cũ);
+// 21/11/2026: chấm vào cuối ngày — bảng mở 16h00, đóng 24h00 cùng ngày (chủ cửa hàng được đính chính ngày cũ);
 // nhân viên không cần chấm công (bỏ tích khi tạo tài khoản) không hiện trong bảng.
 // Cách chạy: node test/attendance.mjs — tự dựng máy chủ và cơ sở dữ liệu riêng.
 import { fixture } from './fixture.mjs';
@@ -10,7 +10,7 @@ const check = (name, ok, extra = '') => results.push(`${ok ? 'PASS' : 'FAIL'}  $
 const short = (v) => String(JSON.stringify(v)).slice(0, 300);
 
 // Giờ thử: 18h00 (bảng chấm công đang mở).
-let app = await fixture({ ATTENDANCE_TEST_NOW: '18:00' });
+let app = await fixture({ ATTENDANCE_TEST_NOW: '16:00' });
 let { call } = app;
 const login = async (identifier, password) => (await call('/auth/login', { method: 'POST', body: { identifier, password } })).data.token;
 try {
@@ -94,8 +94,8 @@ try {
   check('Bảng tháng đếm ngày Nghỉ riêng, không cộng công', row(seller.id)?.totals.cong === 0 && row(seller.id)?.totals.off === 1, short(row(seller.id)?.totals));
   check('Bảng tháng có đủ nhân viên cần chấm công', [shipper.id, seller.id, manager.id].every((id) => !!row(id)));
   check('Người không cần chấm công (mẹ) không hiện trong bảng công', !row(mom.id));
-  check('Bảng tháng báo cửa sổ chấm công đang mở (17h00 – 24h00) cho hôm nay', table.window?.open === true && table.window.editable_day === today
-    && table.window.owner_override === false && /17h00/.test(table.window.policy), short(table.window));
+  check('Bảng tháng báo cửa sổ chấm công đang mở (16h00 – 24h00) cho hôm nay', table.window?.open === true && table.window.editable_day === today
+    && table.window.owner_override === false && /16h00/.test(table.window.policy), short(table.window));
   check('Tháng sai dạng bị từ chối (400)', (await call('/attendance/month?month=2026-13', { token: manager.token })).status === 400);
   check('Không lộ mật khẩu trong bảng công', !/password/.test(JSON.stringify(table)));
   const mine = (await call('/attendance/me', { token: shipper.token })).data;
@@ -124,8 +124,8 @@ try {
   await app.close();
 }
 
-// Giờ thử: 16h30 (chưa tới giờ chấm công).
-app = await fixture({ ATTENDANCE_TEST_NOW: '16:30' });
+// Giờ thử: 15h59 (chưa tới giờ chấm công).
+app = await fixture({ ATTENDANCE_TEST_NOW: '15:59' });
 ({ call } = app);
 try {
   const owner = await login(app.env.ADMIN_EMAIL, app.env.ADMIN_PASSWORD);
@@ -138,9 +138,9 @@ try {
   const accountant = await mk('Chị Kế Toán', `07${suffix}7`, ['orders.view', 'attendance.manage']);
   const today = (await call('/attendance/me', { token: worker.token })).data.today;
   const early = await call('/attendance/mark', { method: 'PUT', token: accountant.token, body: { user_id: worker.id, work_date: today, units: 1 } });
-  check('Trước 17h00: kế toán chưa chấm công được (403, báo mở lúc 17h00)', early.status === 403 && /17h00/.test(early.data.message || ''), short(early.data));
+  check('Trước 16h00: kế toán chưa chấm công được (403, báo mở lúc 16h00)', early.status === 403 && /16h00/.test(early.data.message || ''), short(early.data));
   const board = (await call('/attendance/month', { token: accountant.token })).data;
-  check('Trước 17h00: bảng tháng báo chưa mở', board.window?.open === false && board.window.editable_day === null);
+  check('Trước 16h00: bảng tháng báo chưa mở', board.window?.open === false && board.window.editable_day === null);
   check('Chủ cửa hàng vẫn chấm được khi cần', (await call('/attendance/mark', { method: 'PUT', token: owner, body: { user_id: worker.id, work_date: today, units: 1 } })).status === 200);
 } finally {
   await app.close();
