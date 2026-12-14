@@ -2093,6 +2093,24 @@ Thay cho cách sáng 01/12 (Bồ Sơn thiếu thì tự trừ ngay ở cửa hà
 - Kỹ thuật: bảng `news_posts`, schema `schema:2026-12-13-v1`. Code ở `backend/src/news.js`, `backend/src/seo.js`, `backend/src/routes/news.js`, `frontend/src/pages/News.jsx`, `frontend/src/components/NewsManager.jsx`. Nội dung bài không nhận HTML: máy chủ tách thành khối, link `javascript:` bị bỏ. Service worker v9 không lưu trang bảng tin / sitemap làm bản offline.
 - Kiểm thử: `npm --prefix backend run test:news` (35 mục, chạy thêm `TEST_TURSO=1`).
 
+## Bé Gạo bán hàng theo kịch bản + chat với nhân viên (14/12/2026)
+
+**Kịch bản của trợ lý** (`backend/src/chat.js`, chạy cả khi chưa có khoá AI):
+- Khách nhà hàng, quán ăn, bếp ăn, công ty… hoặc hỏi "bao to / bao 25kg" → gợi ý bao gạo lớn còn hàng, nhóm "Gạo nhà hàng" đứng trước. Đậu, đỗ và hàng hết không được gợi ý. Trợ lý nhớ khách là quán trong cả cuộc trò chuyện.
+- Khách nói rõ loại và số lượng ("5 bao Gạo Quê và 2 bao Lài Hồng", "100kg gạo quê") → lên đơn nháp, khách chỉnh số rồi bấm "Thêm tất cả và đặt hàng". Đơn chỉ có khi khách tự bấm đặt ở trang đặt hàng; giá và tồn vẫn do máy chủ tính lại.
+- Chưa rõ loại hoặc cỡ bao thì hỏi lại. Quá số hàng sẵn thì mời chat nhân viên, không tự giảm số.
+- Giá sỉ, khiếu nại, đổi trả, hoá đơn, công nợ → mời chat nhân viên.
+- `backend/src/pack.js`: bao nhập nhầm đơn vị "kg" (ví dụ bao 25kg giá 720.000đ) hiện đúng "bao 25kg" trong chat và trang "Giá gạo hôm nay". Dữ liệu sản phẩm không bị sửa; trang bán hàng vẫn hiện đơn vị đã nhập.
+
+**Chat với nhân viên**
+- Khách: nút "Chat với nhân viên" trong khung chat mascot; điền tên, câu hỏi, số điện thoại (không bắt buộc). Đóng web rồi quay lại trên cùng máy vẫn xem được, có số tin mới trên cô bé.
+- Quyền mới `support.chat` ("Chat với khách"): có trong mẫu Kế toán; tài khoản nào đang có quyền kế toán (`debt.accounting`) được thêm một lần khi cập nhật. Bật / tắt ở Quản trị → Nhân viên.
+- Nhân viên: khách nhắn thì cửa sổ chat tự bật kèm chuông ở mọi trang quản trị (điện thoại: thanh báo phía trên, bấm vào mới mở). Đang gõ cho khách khác thì không nhảy cửa sổ. Máy đã bật thông báo đẩy nhận được cả khi tắt màn hình.
+- Bảng `support_threads`, `support_messages`. Mã bí mật của khách chỉ lưu bản băm. Tên và số điện thoại là khách tự khai, chưa xác minh.
+- Giới hạn: 8 cuộc mới / giờ / IP, 60 tin / 15 phút / IP, 30 cuộc mới / 10 phút toàn hệ thống (`SUPPORT_THREADS_PER_10M`).
+
+Kiểm thử: `npm run test:chat`, `npm run test:support` (thêm `TEST_TURSO=1` để chạy qua Turso giả).
+
 ## Tự kiểm tra an toàn
 
 Có hai nhóm việc: nhóm máy kiểm tra hộ được, và nhóm chỉ chủ cửa hàng kiểm tra được.

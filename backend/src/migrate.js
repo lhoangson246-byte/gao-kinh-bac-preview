@@ -918,6 +918,35 @@ CREATE TABLE IF NOT EXISTS news_posts (
 CREATE INDEX IF NOT EXISTS idx_news_posts_published ON news_posts (is_published, published_at);
 `);
 
+// 14/12/2026: chat giữa khách và nhân viên chăm sóc khách hàng (mở từ khung chat mascot). Chỉ lưu bản băm mã bí mật
+// của khách. sender = 'context' là đoạn khách đã trò chuyện với trợ lý, gửi kèm cho nhân viên đọc.
+db.exec(`
+CREATE TABLE IF NOT EXISTS support_threads (
+  id               INTEGER PRIMARY KEY AUTOINCREMENT,
+  token_hash       TEXT NOT NULL UNIQUE,
+  customer_name    TEXT NOT NULL,
+  customer_phone   TEXT,
+  status           TEXT NOT NULL DEFAULT 'open' CHECK (status IN ('open', 'closed')),
+  last_message_id  INTEGER NOT NULL DEFAULT 0,
+  last_customer_id INTEGER NOT NULL DEFAULT 0,
+  staff_read_id    INTEGER NOT NULL DEFAULT 0,
+  created_at       TEXT NOT NULL DEFAULT (datetime('now')),
+  updated_at       TEXT NOT NULL DEFAULT (datetime('now'))
+);
+CREATE INDEX IF NOT EXISTS idx_support_threads_status ON support_threads (status, last_message_id);
+CREATE INDEX IF NOT EXISTS idx_support_threads_created ON support_threads (created_at);
+CREATE TABLE IF NOT EXISTS support_messages (
+  id         INTEGER PRIMARY KEY AUTOINCREMENT,
+  thread_id  INTEGER NOT NULL REFERENCES support_threads(id) ON DELETE CASCADE,
+  sender     TEXT NOT NULL CHECK (sender IN ('customer', 'staff', 'context')),
+  staff_id   INTEGER REFERENCES users(id) ON DELETE SET NULL,
+  staff_name TEXT,
+  body       TEXT NOT NULL,
+  created_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+CREATE INDEX IF NOT EXISTS idx_support_messages_thread ON support_messages (thread_id, id);
+`);
+
 // 01/11/2026: mã giảm giá khách tự nhập khi đặt hàng. Mỗi đơn chỉ một khuyến mãi (đơn đầu hoặc mã).
 db.exec(`
 CREATE TABLE IF NOT EXISTS discount_codes (
@@ -1592,6 +1621,22 @@ if (!db.prepare('SELECT 1 FROM app_migrations WHERE name = ?').get(deleteTestOrd
     // 02/12/2026: ghi chú loại khách cho từng bậc (theo chủ cửa hàng): bậc 1 nhà hàng, bậc 2 đại lý — chỉ khi chưa ai sửa tên.
     rename.run('Buôn bậc 1 (nhà hàng)', 'Buôn bậc 1', 100);
     rename.run('Buôn bậc 2 (đại lý)', 'Buôn bậc 2', 500);
+  }
+
+  // 14/12/2026: chủ cửa hàng giao việc chat với khách cho kế toán → tài khoản kế toán đang có được thêm quyền này,
+  // đúng MỘT lần; sau đó chủ cửa hàng tự tick thêm / bỏ ở Quản trị → Nhân viên.
+  const supportForAccounting = 'support-chat-ke-toan-2026-12-14';
+  if (!db.prepare('SELECT 1 FROM app_migrations WHERE name = ?').get(supportForAccounting)) {
+    db.transaction(() => {
+      const save = db.prepare('UPDATE users SET permissions = ? WHERE id = ?');
+      for (const row of db.prepare("SELECT id, permissions FROM users WHERE role = 'staff'").all()) {
+        let list;
+        try { list = JSON.parse(row.permissions || '[]'); } catch { continue; }
+        if (!Array.isArray(list) || !list.includes('debt.accounting') || list.includes('support.chat')) continue;
+        save.run(JSON.stringify([...list, 'support.chat']), row.id);
+      }
+      db.prepare('INSERT INTO app_migrations (name) VALUES (?)').run(supportForAccounting);
+    })();
   }
 
   db.prepare('INSERT OR IGNORE INTO app_migrations (name) VALUES (?)').run(SCHEMA_VERSION);

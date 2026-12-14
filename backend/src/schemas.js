@@ -406,6 +406,16 @@ add('closing', 'POST', /^\/?$/, obj({
   day: z.string().max(10), location: z.enum(['KH_BS', 'KH_NC']).optional(), counts: z.record(z.string().max(7), z.union([z.number(), z.string().max(7)])).optional(), note: optionalText(1000),
   extras: z.array(obj({ type: z.enum(['in', 'out']), label: z.string().max(200), amount: z.union([z.number(), z.string().max(14)]) })).max(50).optional(),
 }));
+// Chat với nhân viên (14/12/2026). Mã bí mật của khách nằm trong thân yêu cầu.
+const supportRef = { id, token: z.string().regex(/^[a-f0-9]{48}$/) };
+add('support', 'POST', /^\/threads\/?$/, obj({ name: text(120), phone: optionalText(LIMITS.phone), message: text(1000), context: optionalText(4000) }));
+add('support', 'POST', /^\/messages\/?$/, obj({ ...supportRef, message: text(1000), after: integer(0).optional() }));
+add('support', 'POST', /^\/sync\/?$/, obj({ ...supportRef, after: integer(0).optional() }));
+add('support-admin', 'GET', /^\/(unread|threads)\/?$/);
+add('support-admin', 'GET', /^\/threads\/\d+\/?$/, empty, obj({ after: integer(0).optional() }));
+add('support-admin', 'POST', /^\/threads\/\d+\/messages\/?$/, obj({ message: text(1000), after: integer(0).optional() }));
+add('support-admin', 'POST', /^\/threads\/\d+\/read\/?$/, obj({ up_to: integer(0) }));
+add('support-admin', 'POST', /^\/threads\/\d+\/status\/?$/, obj({ status: z.enum(['open', 'closed']) }));
 // Bảng tin (13/12/2026): khách chỉ đọc; quản trị viên viết bài. Nội dung kiểm tra thêm trong news.js.
 add('news', 'GET', /^\/?$/, empty, obj({ category: z.enum(['gia-gao', 'kien-thuc', 'tin-tuc', '']).optional() }));
 add('news', 'GET', /^\/[a-z0-9-]{1,100}\/?$/);

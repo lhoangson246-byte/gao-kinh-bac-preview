@@ -12,7 +12,7 @@ const { call, base } = app;
 const page = async (path) => { const r = await fetch(`${base}${path}`); return { status: r.status, html: await r.text(), headers: r.headers }; };
 try {
   const admin = (await call('/auth/login', { method: 'POST', body: { identifier: app.env.ADMIN_EMAIL, password: app.env.ADMIN_PASSWORD } })).data.token;
-  const customer = (await call('/auth/register', { method: 'POST', body: { full_name: 'Khách Đọc Tin', phone: `09${String(Date.now()).slice(-8)}`, password: 'docbangtin26' } })).data.token;
+  const customer = (await call('/auth/register', { method: 'POST', body: { full_name: 'Khách Đọc Tin', phone: '0981112226', password: 'docbangtin26' } })).data.token;
 
   /* Quyền */
   check('Chưa đăng nhập không vào quản trị bảng tin (401)', (await call('/admin/news')).status === 401);

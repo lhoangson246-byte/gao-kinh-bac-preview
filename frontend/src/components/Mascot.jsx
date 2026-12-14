@@ -1,9 +1,14 @@
 import { Suspense, lazy, useCallback, useEffect, useState } from 'react';
+import { api } from '../api';
 import { useI18n } from '../i18n/index.jsx';
+import { isQuiet, readSupport } from '../support-session.js';
 
 // Khung chat chỉ tải khi khách bấm vào cô bé (12/12/2026).
 const ChatAssistant = lazy(() => import('./ChatAssistant.jsx'));
 const CHAT_OPEN_KEY = 'gao_chat_open';
+const CHAT_VIEW_KEY = 'gao_chat_view';
+const readChatView = () => { try { return sessionStorage.getItem(CHAT_VIEW_KEY) === 'staff' ? 'staff' : 'bot'; } catch { return 'bot'; } };
+const STAFF_POLL_MS = 30_000;
 const readChatOpen = () => { try { return sessionStorage.getItem(CHAT_OPEN_KEY) === '1'; } catch { return false; } };
 
 const SHOW_AFTER_MS = 1200;
@@ -69,13 +74,42 @@ export default function Mascot({ scene = 'greet' }) {
   useEffect(() => {
     try { sessionStorage.setItem(CHAT_OPEN_KEY, chatOpen ? '1' : '0'); } catch { /* chặn lưu thì thôi */ }
   }, [chatOpen]);
-  const openChat = () => { setPeek(true); setStep(-1); setChatOpen((cur) => !cur); };
+  const [chatView, setChatView] = useState(readChatView);
+  useEffect(() => {
+    try { sessionStorage.setItem(CHAT_VIEW_KEY, chatView); } catch { /* chặn lưu thì thôi */ }
+  }, [chatView]);
+
+  // Khách đã nhắn cho nhân viên rồi đóng khung chat: thỉnh thoảng hỏi xem có trả lời chưa để gắn số lên cô bé.
+  const [staffNews, setStaffNews] = useState(0);
+  const watching = chatOpen && chatView === 'staff';
+  useEffect(() => {
+    if (watching) { setStaffNews(0); return undefined; }
+    let stopped = false;
+    const check = async () => {
+      const saved = readSupport();
+      if (document.hidden || isQuiet(saved)) return;
+      try {
+        const r = await api.supportSync({ id: saved.id, token: saved.token, after: saved.seen || 0 });
+        if (!stopped) setStaffNews(r.messages.filter((m) => m.sender === 'staff').length);
+      } catch { /* mất mạng hoặc cuộc chat không còn: thử lại lượt sau */ }
+    };
+    check();
+    const timer = window.setInterval(check, STAFF_POLL_MS);
+    document.addEventListener('visibilitychange', check);
+    return () => { stopped = true; window.clearInterval(timer); document.removeEventListener('visibilitychange', check); };
+  }, [watching]);
+
+  const openChat = () => {
+    setPeek(true); setStep(-1);
+    if (!chatOpen && staffNews > 0) setChatView('staff');
+    setChatOpen((cur) => !cur);
+  };
   const closeChat = useCallback(() => setChatOpen(false), []);
   const open = step >= 0 && !chatOpen;
 
   return (
     <>
-    <aside className={`mascot${scrolled && !peek && !chatOpen ? ' tucked' : ''}${chatOpen ? ' chatting' : ''}`} aria-label={t('mascot.aria')}>
+    <aside className={`mascot${scrolled && !peek && !chatOpen && !staffNews ? ' tucked' : ''}${chatOpen ? ' chatting' : ''}`} aria-label={t('mascot.aria')}>
       {open && (
         <div className="mascot-bubble" role="status">
           {steps && <small className="mascot-step">{t('mascot.step', { n: step + 1, total: lines.length })}</small>}
@@ -89,7 +123,7 @@ export default function Mascot({ scene = 'greet' }) {
           <button type="button" className="mascot-close" aria-label={t('mascot.close')} onClick={() => setStep(-1)}>×</button>
         </div>
       )}
-      <button type="button" className="mascot-figure" aria-label={t('chat.openAria')} aria-expanded={chatOpen} aria-haspopup="dialog" onClick={openChat}>
+      <button type="button" className="mascot-figure" aria-label={staffNews > 0 ? t('support.unread', { n: staffNews }) : t('chat.openAria')} aria-expanded={chatOpen} aria-haspopup="dialog" onClick={openChat}>
         <img src="/mascot/body.webp" alt="" width="280" height="426" decoding="async" />
         <span className="mascot-head">
           <img src="/mascot/head.webp" alt="" width="280" height="426" decoding="async" />
@@ -98,9 +132,10 @@ export default function Mascot({ scene = 'greet' }) {
         <span className="mascot-chat-badge" aria-hidden="true">
           <svg viewBox="0 0 24 24" width="16" height="16"><path d="M4 5h16v10H9l-5 4z" fill="currentColor" /></svg>
         </span>
+        {staffNews > 0 && <span className="mascot-unread" aria-hidden="true">{staffNews}</span>}
       </button>
     </aside>
-    {chatOpen && <Suspense fallback={null}><ChatAssistant onClose={closeChat} /></Suspense>}
+    {chatOpen && <Suspense fallback={null}><ChatAssistant onClose={closeChat} view={chatView} onView={setChatView} /></Suspense>}
     </>
   );
 }

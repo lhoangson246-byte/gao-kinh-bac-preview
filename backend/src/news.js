@@ -6,6 +6,7 @@
  *   ## Tiêu đề mục     ### Tiêu đề nhỏ     - gạch đầu dòng     **chữ đậm**
  *   [chữ](/duong-dan hoặc https://…)      ![mô tả ảnh](/api/images/…)      dòng trống = đoạn mới
  */
+import { packLabel } from './pack.js';
 import db from './db.js';
 import { HttpError, cleanImageUrl } from './validate.js';
 
@@ -90,10 +91,10 @@ export const plainText = (body) => parseBody(body).map((b) => (b.type === 'ul' ?
 /** Giá bán lẻ các loại GẠO đang hiện trên web (chỉ tên, quy cách, giá — không giá nhập, không tồn; bỏ thực phẩm khô). */
 export function currentPrices() {
   return db.prepare(`
-    SELECT id, name, unit, price, original_price, category FROM products
+    SELECT id, name, unit, weight_kg, price, original_price, category FROM products
     WHERE is_active = 1 AND price > 0 AND COALESCE(category, 'gao') = 'gao' ORDER BY sort_order, id
   `).all().map((p) => ({
-    id: p.id, name: p.name, unit: p.unit, price: p.price, category: p.category || 'gao',
+    id: p.id, name: p.name, unit: packLabel(p), price: p.price, category: p.category || 'gao',
     original_price: p.original_price > p.price ? p.original_price : null,
   }));
 }

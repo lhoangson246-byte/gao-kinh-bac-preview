@@ -41,9 +41,69 @@ try {
   check('Câu chào của trợ lý ở đầu được bỏ qua', greeted.status === 200 && /10\.000đ/.test(greeted.data.reply), short(greeted.data));
 } finally { await app.close(); }
 
+/* ---------- 1b. Kịch bản nhà hàng và lên đơn (14/12/2026) ---------- */
+const bags = [
+  { name: 'Gạo Đồng Nội', unit: 'bao 25kg', price: 450000, stock: 100, description: 'Cơm nở xốp, hợp cơm rang' },
+  { name: 'Gạo Sông Cầu', unit: 'bao 25kg', price: 460000, stock: 100, description: 'Cơm dẻo mềm' },
+  { name: 'Gạo Sông Cầu Vàng', unit: 'kg', weight_kg: 25, price: 720000, stock: 10 },   // bao 25kg nhập nhầm đơn vị kg
+  { name: 'Gạo Quan Họ', unit: 'bao 10kg', price: 220000, stock: 50 },
+  { name: 'Gạo Quan Họ', unit: 'bao 25kg', price: 550000, stock: 50 },
+  { name: 'Gạo Hết Hàng', unit: 'bao 25kg', price: 400000, stock: 0 },
+  { name: 'Đậu Đen Lòng Xanh', unit: 'bao 25kg', price: 900000, stock: 20 },
+];
+const makeBags = async (call, env) => {
+  const token = (await call('/auth/login', { method: 'POST', body: { identifier: env.ADMIN_EMAIL, password: env.ADMIN_PASSWORD } })).data.token;
+  const made = [];
+  for (const p of bags) made.push((await call('/admin/products', { method: 'POST', token, body: { cost_price: 100000, ...p } })).data.product);
+  return made;
+};
+const talk = (call, ...said) => call('/chat', { method: 'POST', body: { messages: said.flatMap((content, i) => (i ? [{ role: 'assistant', content: 'Dạ' }] : []).concat({ role: 'user', content })) } }).then((r) => r.data);
+const picked = (r) => (r.products || []).filter((p) => p.suggested_quantity).map((p) => `${p.name} (${p.pack}) x${p.suggested_quantity}`).join('; ');
+app = await fixture({ ANTHROPIC_API_KEY: '', CHAT_MODEL: '' });
+try {
+  const { call } = app;
+  const made = await makeBags(call, app.env);
+  check('Tạo đủ hàng để thử', made.every((p) => p?.id), short(made));
+
+  const inn = await talk(call, 'Gạo cho nhà hàng, quán ăn (bao 25kg)');
+  check('Nhà hàng → gợi ý bao 25kg còn hàng, có hỏi kiểu cơm, có nút chat nhân viên', inn.products.length >= 3 && inn.products.every((p) => p.pack === 'bao 25kg' && p.stock > 0) && /dẻo mềm hay nở xốp/.test(inn.reply) && inn.handoff === true && inn.draft === false, short(inn));
+  check('Nhà hàng: không gợi ý đậu, hàng hết, bao 10kg', !inn.products.some((p) => /Đậu|Hết Hàng/.test(p.name)), short(inn.products.map((p) => p.name)));
+  check('Bao nhập đơn vị "kg" hiện đúng "bao 25kg"', inn.products.some((p) => p.name === 'Gạo Sông Cầu Vàng' && p.pack === 'bao 25kg'), short(inn.products.map((p) => [p.name, p.pack])));
+  const puffy = await talk(call, 'mình mua cho quán cơm', 'cần loại nở xốp');
+  check('Nhớ khách là quán: "nở xốp" → đúng loại có ghi nở xốp', puffy.products.length === 1 && puffy.products[0].name === 'Gạo Đồng Nội', short(puffy.products.map((p) => p.name)));
+  const cheap = await talk(call, 'nhà hàng mình', 'loại nào rẻ nhất');
+  check('Nhớ khách là quán: "rẻ nhất" → xếp theo giá mỗi kg', cheap.products[0]?.name === 'Gạo Đồng Nội', short(cheap.products.map((p) => p.name)));
+  const ship = await talk(call, 'quán em lấy gạo có ship không');
+  check('Hỏi gạo cho quán kèm phí giao → trả lời cả hai', /10\.000đ/.test(ship.reply) && ship.products.length > 0, short(ship));
+
+  const order = await talk(call, 'Lấy cho chị 5 bao gạo đồng nội và 2 bao sông cầu');
+  check('"5 bao … và 2 bao …" → đơn nháp đúng loại, đúng số', order.draft === true && picked(order) === 'Gạo Đồng Nội (bao 25kg) x5; Gạo Sông Cầu (bao 25kg) x2', picked(order));
+  check('Không dấu, chữ số viết bằng chữ: "hai bao dong noi"', picked(await talk(call, 'cho em hai bao dong noi')) === 'Gạo Đồng Nội (bao 25kg) x2');
+  check('"100kg gạo đồng nội" → 4 bao 25kg', picked(await talk(call, 'lấy 100kg gạo đồng nội')) === 'Gạo Đồng Nội (bao 25kg) x4');
+  check('Cùng một loại nhắc hai lần → cộng lại', picked(await talk(call, '2 bao đồng nội, 3 bao đồng nội')) === 'Gạo Đồng Nội (bao 25kg) x5');
+  const two = await talk(call, 'lấy 3 bao quan họ');
+  check('Có hai cỡ bao → hỏi lại, không tự chọn; điền sẵn số lượng', two.draft === false && two.products.length === 2 && two.products.every((p) => p.hint_quantity === 3 && !p.suggested_quantity), short(two));
+  check('Nói rõ cỡ → chọn đúng cỡ', picked(await talk(call, 'lấy 3 bao quan họ 10kg')) === 'Gạo Quan Họ (bao 10kg) x3');
+  check('Khách là quán → "3 bao quan họ" hiểu là bao 25kg', picked(await talk(call, 'mình mở quán phở', 'lấy 3 bao quan họ')) === 'Gạo Quan Họ (bao 25kg) x3');
+  const much = await talk(call, 'lấy 500 bao đồng nội');
+  check('Quá số hàng sẵn → không tự giảm số, mời chat nhân viên', much.draft === false && much.handoff === true && much.products.length === 0, short(much));
+  const part = await talk(call, '2 bao đồng nội, 3 bao xyzabc');
+  check('Có món không nhận ra → vẫn lên món kia và nói rõ', part.draft === true && /chưa nhận ra/.test(part.reply), short(part));
+  const price = await talk(call, 'gạo đồng nội 25kg giá bao nhiêu');
+  check('Hỏi giá thì không tự lên đơn', price.draft === false && price.products.length === 1 && price.products[0].name === 'Gạo Đồng Nội', short(price));
+  for (const text of ['giá sỉ thế nào', 'cho gặp nhân viên', 'giao thiếu hàng rồi', 'xuất hoá đơn giúp', 'can I talk to a real person', '我要投诉']) {
+    const r = await talk(call, text);
+    check(`"${text}" → mời chat với nhân viên`, r.handoff === true && r.products.length === 0, short(r));
+  }
+  check('Không lộ giá nhập trong mọi thẻ', ![inn, order, two, price].some((r) => /cost_price/.test(JSON.stringify(r))));
+  const today = await call('/news/gia-gao-hom-nay');
+  check('Trang giá gạo: bao nhập đơn vị "kg" cũng ghi đúng "bao 25kg"', /"name":"Gạo Sông Cầu Vàng","unit":"bao 25kg"/.test(JSON.stringify(today.data)), short(today.data));
+} finally { await app.close(); }
+
 /* ---------- 2. Chế độ AI với máy chủ Anthropic giả ---------- */
 const seen = [];
 let behaviour = 'ok';
+let script = null;      // câu trả lời AI đặt sẵn cho bài kiểm lên đơn
 const fake = http.createServer(async (req, res) => {
   let body = '';
   for await (const chunk of req) body += chunk;
@@ -52,7 +112,7 @@ const fake = http.createServer(async (req, res) => {
   if (behaviour === 'error') { res.statusCode = 529; return res.end(JSON.stringify({ type: 'error', error: { type: 'overloaded_error', message: 'busy' } })); }
   const parsed = JSON.parse(body);
   const ids = [...parsed.system.map((b) => b.text).join('\n').matchAll(/\[\[sp:(\d+)\]\][^\n|]*\| (\d[\d.]*)đ[^\n]*còn hàng/g)].map((m) => m[1]);
-  const text = behaviour === 'refusal' ? '' : `Dạ em gợi ý [[sp:${ids[0]}]] và [[sp:${ids[1]}]] ạ. [[sp:999999]]`;
+  const text = script ? script(ids) : behaviour === 'refusal' ? '' : `Dạ em gợi ý [[sp:${ids[0]}]] và [[sp:${ids[1]}]] ạ. [[sp:999999]]`;
   res.end(JSON.stringify({
     id: 'msg_test', type: 'message', role: 'assistant', model: parsed.model,
     content: text ? [{ type: 'text', text }] : [], stop_reason: behaviour === 'refusal' ? 'refusal' : 'end_turn', stop_sequence: null,
@@ -87,6 +147,28 @@ try {
   const before = seen.length;
   const capped = await ask(call, 'phí ship');
   check('Hết hạn mức ngày (CHAT_DAILY_LIMIT=3) → chế độ cơ bản, không gọi AI nữa', capped.data.mode === 'basic' && seen.length === before, short({ capped: capped.data, calls: seen.length - before }));
+} finally { await app.close(); fake.close(); }
+
+/* ---------- 3. AI lên đơn và chuyển nhân viên ---------- */
+fake.listen(0, '127.0.0.1');
+await once(fake, 'listening');
+app = await fixture({ ANTHROPIC_API_KEY: 'sk-test-not-real', ANTHROPIC_BASE_URL: `http://127.0.0.1:${fake.address().port}`, CHAT_DAILY_LIMIT: '50', CHAT_MODEL: '' });
+try {
+  const { call } = app;
+  const made = await makeBags(call, app.env);
+  const id = (name, unit) => made.find((p) => p.name === name && (!unit || p.unit === unit)).id;
+  script = () => `Dạ em lên 5 bao [[sp:${id('Gạo Đồng Nội')} x5]] và [[sp:${id('Gạo Sông Cầu')}]] để mình tham khảo ạ.`;
+  const ok = await talk(call, 'quán lấy 5 bao đồng nội');
+  const prompt = (seen.at(-1).body.system || []).map((b) => b.text).join('\n');
+  check('AI: [[sp:ID x5]] → đơn nháp 5 bao; mã không có số chỉ là gợi ý', ok.mode === 'ai' && ok.draft === true && picked(ok) === 'Gạo Đồng Nội (bao 25kg) x5' && ok.products.length === 2 && !/\[\[/.test(ok.reply), short(ok));
+  check('AI: lời nhắc có kịch bản nhà hàng, ghi "bao lớn", quy cách đúng cho bao nhập "kg"', /Kịch bản khách nhà hàng/.test(prompt) && /Gạo Đồng Nội \| 450\.000đ\/bao 25kg \| bao lớn/.test(prompt) && /Gạo Sông Cầu Vàng \| 720\.000đ\/bao 25kg/.test(prompt), prompt.match(/.*Sông Cầu Vàng.*/)?.[0]);
+  check('AI: đậu và bao 10kg không bị ghi "bao lớn"', !/Đậu Đen Lòng Xanh[^\n]*bao lớn/.test(prompt) && !/Quan Họ \| 220[^\n]*bao lớn/.test(prompt));
+  script = () => `Dạ [[sp:${id('Gạo Đồng Nội')} x9999]] ạ.`;
+  const over = await talk(call, 'lấy 9999 bao');
+  check('AI viết số lượng quá tồn kho → bỏ số, mời chat nhân viên', over.draft === false && over.handoff === true && !over.products[0]?.suggested_quantity, short(over));
+  script = () => 'Dạ giá sỉ để nhân viên báo mình ạ. [[nhanvien]]';
+  const staff = await talk(call, 'giá sỉ?');
+  check('AI: [[nhanvien]] → hiện nút chat nhân viên, không lộ mã ra chữ', staff.handoff === true && !/nhanvien/.test(staff.reply), short(staff));
 } finally { await app.close(); fake.close(); }
 
 console.log(results.join('\n'));

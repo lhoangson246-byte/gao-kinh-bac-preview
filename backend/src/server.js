@@ -30,6 +30,7 @@ import priceRoutes from './routes/prices.js';
 import customerProfileRoutes from './routes/customer-profiles.js';
 import chatRoutes from './routes/chat.js';
 import { adminNews, publicNews } from './routes/news.js';
+import { publicSupport, staffSupport } from './routes/support.js';
 import seoRoutes from './seo.js';
 import { HttpError } from './validate.js';
 import imageRoutes from './routes/images.js';
@@ -67,7 +68,11 @@ const limiterOptions = {
 // Giới hạn chặt cho đăng nhập và đăng ký để chống dò mật khẩu.
 const authLimiter = rateLimit({ ...limiterOptions, windowMs: 15 * 60 * 1000, limit: 20 });
 // Giới hạn rộng cho phần còn lại, đủ thoải mái cho người dùng bình thường.
-const apiLimiter = rateLimit({ ...limiterOptions, windowMs: 15 * 60 * 1000, limit: 600 });
+// Chat với nhân viên hỏi tin mới vài giây một lần nên đếm riêng: nhiều máy quản trị dùng chung mạng cửa hàng không
+// được làm cạn lượt của các chức năng khác.
+const isSupportPoll = (req) => /^\/(admin\/support|support\/sync)(\/|$)/i.test(req.path);
+const apiLimiter = rateLimit({ ...limiterOptions, windowMs: 15 * 60 * 1000, limit: 600, skip: isSupportPoll });
+const supportPollLimiter = rateLimit({ ...limiterOptions, windowMs: 15 * 60 * 1000, limit: 4000, skip: (req) => !isSupportPoll(req) });
 // Chặn việc tạo đơn hàng liên tục bất thường.
 const orderLimiter = rateLimit({ ...limiterOptions, windowMs: 60 * 60 * 1000, limit: 40 });
 
@@ -76,6 +81,7 @@ app.get('/api/health', (req, res) => res.json({ ok: true, name: 'Gạo Kinh Bắ
 app.get('/api/time', (req, res) => res.json({ now: new Date().toISOString() }));
 
 app.use('/api', apiLimiter);
+app.use('/api', supportPollLimiter);
 app.use('/api/auth/login', authLimiter);
 app.use('/api/auth/register', authLimiter);
 // Đăng ký: chặt hơn đăng nhập (mặc định 5 lần / giờ / IP), vì mỗi lần là một tài khoản mới + một bcrypt.
@@ -120,6 +126,10 @@ app.post('/api/push/test', rateLimit({ ...limiterOptions, windowMs: 10 * 60 * 10
 // Khung chat tư vấn: đủ cho khách hỏi chuyện thoải mái, không đủ để dùng máy chủ làm chatbot miễn phí.
 app.post('/api/chat', rateLimit({ ...limiterOptions, windowMs: 15 * 60 * 1000, limit: 20 }));
 
+// Chat với nhân viên: mở cuộc chat mới và gửi tin đều có giới hạn theo IP (cầu dao toàn hệ thống nằm trong support.js).
+app.post('/api/support/threads', rateLimit({ ...limiterOptions, windowMs: 60 * 60 * 1000, limit: 8, skipFailedRequests: true }));
+app.post('/api/support/messages', rateLimit({ ...limiterOptions, windowMs: 15 * 60 * 1000, limit: 60 }));
+
 app.use('/api/auth', authRoutes);
 app.use('/api/products', productRoutes);
 app.use('/api/settings', settingsRoutes);
@@ -138,12 +148,14 @@ app.use('/api/admin/inventory', inventoryRoutes);
 app.use('/api/admin/prices', priceRoutes);
 app.use('/api/admin/customer-profiles', customerProfileRoutes);
 app.use('/api/attendance', attendanceRoutes);
+app.use('/api/admin/support', staffSupport);
 app.use('/api/admin', adminRoutes);
 app.use('/api/push', pushRoutes);
 app.use('/api/retail', retailRoutes);
 app.use('/api/chat', chatRoutes);
 app.use('/api/news', publicNews);
 app.use('/api/admin/news', adminNews);
+app.use('/api/support', publicSupport);
 // Bảng tin dựng sẵn cho máy tìm kiếm + sitemap.xml / robots.txt (vercel.json chuyển các đường dẫn này về hàm API).
 app.use(['/bang-tin', '/sitemap.xml', '/robots.txt'], rateLimit({ ...limiterOptions, windowMs: 15 * 60 * 1000, limit: 300 }));
 app.use(seoRoutes);

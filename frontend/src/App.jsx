@@ -11,6 +11,7 @@ import ShopNotices from './components/ShopNotices.jsx';
 import Footer from './components/Footer.jsx';
 import ProtectedRoute from './components/ProtectedRoute.jsx';
 import PageLoadBoundary from './components/PageLoadBoundary.jsx';
+import { useAuth } from './context/AuthContext.jsx';
 import { useI18n } from './i18n/index.jsx';
 
 import Home from './pages/Home.jsx';
@@ -31,6 +32,7 @@ const Debts = lazy(() => import('./pages/Debts.jsx'));
 const DayClosing = lazy(() => import('./pages/DayClosing.jsx'));
 const Attendance = lazy(() => import('./pages/Attendance.jsx'));
 const Inventory = lazy(() => import('./pages/Inventory.jsx'));
+const SupportDesk = lazy(() => import('./components/SupportDesk.jsx'));
 const PriceList = lazy(() => import('./pages/PriceList.jsx'));
 import NotFound from './pages/NotFound.jsx';
 
@@ -73,6 +75,7 @@ export default function App() {
   const location = useLocation();
   const navigate = useNavigate();
   const { t } = useI18n();
+  const { can } = useAuth();
   const isAdminArea = location.pathname.startsWith('/quan-tri');
 
   // Bấm vào thông báo đơn mới khi app đang mở: service worker nhờ app chuyển tới đúng đơn.
@@ -80,7 +83,11 @@ export default function App() {
     if (!('serviceWorker' in navigator)) return undefined;
     const onMessage = (event) => {
       const url = event.data?.type === 'gao:open' ? event.data.url : null;
-      if (typeof url === 'string' && /^\/(?!\/)/.test(url)) navigate(url);
+      if (typeof url !== 'string' || !/^\/(?!\/)/.test(url)) return;
+      // Tin nhắn của khách: đang ở trang quản trị thì chỉ bật cửa sổ chat, không rời trang đang làm dở.
+      const chat = /^\/quan-tri\?chat=(\d+)$/.exec(url);
+      if (chat && window.location.pathname.startsWith('/quan-tri')) window.dispatchEvent(new CustomEvent('gao:chat-open', { detail: Number(chat[1]) }));
+      else navigate(url);
     };
     navigator.serviceWorker.addEventListener('message', onMessage);
     navigator.serviceWorker.startMessages?.();
@@ -141,6 +148,8 @@ export default function App() {
         </Routes>
         </Suspense>
         </PageLoadBoundary>
+        {/* Cửa sổ chat với khách: có ở mọi trang quản trị, chỉ với tài khoản được cấp quyền "Chat với khách". */}
+        {can('support.chat') && <Suspense fallback={null}><SupportDesk /></Suspense>}
       </main>
     );
   }

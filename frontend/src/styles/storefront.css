@@ -320,6 +320,33 @@
   .chat-panel { left: 8px; right: 8px; bottom: calc(var(--stack, 0px) + 8px); width: auto; height: min(560px, calc(100dvh - var(--stack, 0px) - 80px)); }
   .mascot.chatting { display: none; }
 }
+/* Lên đơn giúp khách + chat với nhân viên (14/12/2026) */
+.chat-switch { padding: 8px 12px; border: 0; border-bottom: 1px solid var(--border); background: #fff3d6; color: var(--green-950); font: inherit; font-size: .84rem; font-weight: 800; text-align: left; cursor: pointer; }
+.chat-product { grid-template-columns: 52px 1fr auto; }
+.chat-product .btn { grid-column: 2 / -1; }
+.chat-product > .chat-qty { display: flex; align-items: center; gap: 2px; border: 1px solid var(--border); border-radius: 99px; }
+.chat-qty button { width: 32px; height: 32px; border: 0; border-radius: 50%; background: none; color: var(--green-950); font-size: 1.1rem; font-weight: 800; cursor: pointer; }
+.chat-qty button:disabled { opacity: .35; cursor: default; }
+.chat-qty output { min-width: 22px; font-size: .9rem; font-weight: 800; text-align: center; }
+.chat-draft { display: grid; justify-items: center; gap: 0; min-height: 48px; line-height: 1.25; }
+.chat-draft small { font-size: .78rem; font-weight: 700; }
+.chat-handoff { margin-top: 6px; min-height: 40px; padding: 6px 14px; font-size: .84rem; }
+.mascot-unread { position: absolute; top: 18%; left: 14px; display: grid; place-items: center; min-width: 22px; height: 22px; padding: 0 5px; border: 2px solid #fff; border-radius: 99px; background: #c0392b; color: #fff; font-size: .74rem; font-weight: 800; }
+.support-form { flex: 1; display: flex; flex-direction: column; gap: 6px; padding: 12px; overflow-y: auto; font-size: .88rem; }
+.support-form p { margin: 0 0 4px; line-height: 1.45; }
+.support-form label { display: grid; gap: 4px; font-weight: 700; }
+.support-form input:not([type='checkbox']), .support-form textarea { width: 100%; margin: 0; min-height: 42px; padding: 9px 12px; border: 1.5px solid var(--border); border-radius: 10px; background: #fff; font: inherit; font-size: 16px; font-weight: 400; }
+.support-form textarea { resize: vertical; }
+.support-form small { color: var(--muted); font-size: .76rem; }
+.support-form .support-share { display: flex; align-items: center; gap: 8px; padding: 4px 0; font-weight: 600; }
+.support-form .support-share input { width: 18px; height: 18px; }
+.support-error, .support-form small.support-error { color: #a33; font-weight: 700; }
+.support-error.in-chat { margin: 0; padding: 6px 12px; background: #fff; font-size: .82rem; }
+.support-who, .support-time { display: block; padding: 0 6px; color: var(--muted); font-size: .72rem; }
+.support-who { font-weight: 800; }
+.chat-msg.me .support-time { text-align: right; }
+.support-info { margin: 4px 0; color: var(--muted); font-size: .82rem; text-align: center; }
+.support-link { border: 0; background: none; color: var(--green-950); font: inherit; font-weight: 800; text-decoration: underline; cursor: pointer; }
 @media print { .chat-panel { display: none; } }
 
 /* ---------- Bảng tin trong "Về chúng tôi" (13/12/2026) ---------- */

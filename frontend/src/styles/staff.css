@@ -734,3 +734,46 @@ tr.ws-open td { background: var(--green-100); }
 .price-table tr.price-group-toggle td { padding: 0; background: #f6f1e5; }
 .price-group-toggle button { display: flex; justify-content: space-between; width: 100%; padding: 12px 14px; border: 0; background: none; color: #4b3a1c; font: inherit; font-weight: 800; text-align: left; cursor: pointer; }
 .price-group-toggle button span { color: var(--muted); font-weight: 700; }
+
+/* ---------- Cửa sổ chat với khách ở trang quản trị (14/12/2026) ---------- */
+.desk-launch { position: fixed; right: 16px; bottom: calc(16px + env(safe-area-inset-bottom, 0px)); z-index: var(--z-toast); display: inline-flex; align-items: center; gap: 6px; min-height: 44px; padding: 8px 16px; border: 1.5px solid var(--gold); border-radius: 99px; background: var(--green-950); color: #fff; font: inherit; font-size: .88rem; font-weight: 800; box-shadow: 0 6px 18px rgba(34, 48, 38, .3); cursor: pointer; }
+.desk-launch b, .desk-back b, .desk-list b { display: inline-grid; place-items: center; min-width: 20px; height: 20px; padding: 0 5px; border-radius: 99px; background: #c0392b; color: #fff; font-size: .74rem; }
+.desk-launch.has-unread { background: var(--gold); color: var(--green-950); }
+.desk-window { position: fixed; right: 16px; bottom: 16px; z-index: var(--z-toast); display: flex; flex-direction: column; width: 360px; height: min(520px, calc(100dvh - 32px)); overflow: hidden; border: 1.5px solid var(--gold); border-radius: 16px; background: #fffaf0; box-shadow: 0 16px 40px rgba(34, 48, 38, .32); }
+.desk-window header { display: flex; align-items: center; gap: 8px; padding: 8px 8px 8px 12px; background: var(--green-950); color: #fff; }
+.desk-window header div { flex: 1; min-width: 0; }
+.desk-window header strong { display: block; overflow: hidden; font-size: .98rem; text-overflow: ellipsis; white-space: nowrap; }
+.desk-window header small, .desk-window header a { color: rgba(255, 255, 255, .85); font-size: .8rem; }
+.desk-x, .desk-back { display: inline-flex; align-items: center; justify-content: center; gap: 4px; min-width: 40px; height: 40px; border: 0; border-radius: 10px; background: none; color: inherit; font-size: 1.4rem; line-height: 1; cursor: pointer; }
+.desk-done { min-height: 34px; padding: 4px 12px; border: 1px solid rgba(255, 255, 255, .6); border-radius: 99px; background: none; color: #fff; font: inherit; font-size: .8rem; font-weight: 800; cursor: pointer; }
+.desk-error { margin: 0; padding: 6px 12px; background: #fdecea; color: #a33; font-size: .82rem; font-weight: 700; }
+.desk-list { flex: 1; margin: 0; padding: 0; overflow-y: auto; list-style: none; }
+.desk-list button { display: grid; gap: 2px; width: 100%; padding: 10px 12px; border: 0; border-bottom: 1px solid var(--border); background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.desk-list button span { display: flex; justify-content: space-between; gap: 8px; min-width: 0; }
+.desk-list time { flex: 0 0 auto; color: var(--muted); font-size: .76rem; }
+.desk-list em { overflow: hidden; color: var(--muted); font-size: .84rem; font-style: normal; text-overflow: ellipsis; white-space: nowrap; }
+.desk-list .unread { background: #fff3d6; }
+.desk-list .unread em { color: var(--green-950); font-weight: 700; }
+.desk-list .closed { opacity: .6; }
+.desk-empty { margin: 8px 0; padding: 8px 12px; color: var(--muted); font-size: .84rem; text-align: center; }
+.desk-messages { flex: 1; display: flex; flex-direction: column; gap: 8px; padding: 12px; overflow-y: auto; overscroll-behavior: contain; }
+.desk-msg { max-width: 86%; }
+.desk-msg.staff { align-self: flex-end; text-align: right; }
+.desk-msg p { margin: 0; padding: 8px 12px; border-radius: 14px; font-size: .9rem; line-height: 1.45; text-align: left; white-space: pre-wrap; overflow-wrap: anywhere; }
+.desk-msg.customer p { border: 1px solid var(--border); border-bottom-left-radius: 4px; background: #fff; }
+.desk-msg.staff p { border-bottom-right-radius: 4px; background: var(--green-950); color: #fff; }
+.desk-msg small { color: var(--muted); font-size: .72rem; }
+.desk-context { padding: 6px 10px; border: 1px dashed var(--border); border-radius: 10px; font-size: .82rem; }
+.desk-context summary { font-weight: 700; cursor: pointer; }
+.desk-context p { margin: 6px 0 0; max-height: 180px; overflow-y: auto; white-space: pre-wrap; overflow-wrap: anywhere; }
+.desk-window form { display: flex; align-items: flex-end; gap: 6px; padding: 8px; border-top: 1px solid var(--border); background: #fff; }
+.desk-window textarea { flex: 1; min-height: 44px; max-height: 120px; padding: 8px 12px; border: 1.5px solid var(--border); border-radius: 10px; font: inherit; font-size: 16px; resize: none; }
+.desk-window form .btn { min-height: 44px; }
+.desk-notice { position: fixed; top: calc(8px + env(safe-area-inset-top, 0px)); left: 8px; right: 8px; z-index: var(--z-toast); display: flex; align-items: center; border: 1.5px solid var(--gold); border-radius: 14px; background: var(--green-950); color: #fff; box-shadow: 0 10px 28px rgba(34, 48, 38, .35); }
+.desk-notice-open { flex: 1; min-width: 0; padding: 10px 4px 10px 14px; border: 0; background: none; color: #fff; font: inherit; text-align: left; cursor: pointer; }
+.desk-notice-open strong, .desk-notice-open span { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.desk-notice-open span { font-size: .84rem; opacity: .9; }
+@media (max-width: 640px) {
+  .desk-window { left: 0; right: 0; bottom: 0; width: auto; height: min(86dvh, 640px); padding-bottom: env(safe-area-inset-bottom, 0px); border-radius: 16px 16px 0 0; }
+}
+@media print { .support-desk { display: none; } }

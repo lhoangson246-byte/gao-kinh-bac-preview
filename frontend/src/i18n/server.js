@@ -7,6 +7,14 @@ import { translateUnit } from './state.js';
  */
 
 const EXACT = {
+  // Chat với nhân viên (14/12/2026)
+  'Mình cho em xin tên để nhân viên tiện xưng hô ạ.': { en: 'Please tell us your name.', zh: '请填写您的姓名。' },
+  'Mình nhập câu hỏi giúp em ạ.': { en: 'Please type your question.', zh: '请输入您的问题。' },
+  'Mình nhập tin nhắn giúp em ạ.': { en: 'Please type a message.', zh: '请输入消息。' },
+  'Số điện thoại chưa đúng.': { en: 'This phone number is not valid.', zh: '电话号码不正确。' },
+  'Mình kiểm tra lại thông tin giúp em ạ.': { en: 'Please check the form.', zh: '请检查填写的信息。' },
+  'Nhân viên đang nhận nhiều tin nhắn. Mình thử lại sau ít phút giúp em ạ.': { en: 'Our staff are receiving many messages. Please try again in a few minutes.', zh: '店员消息较多，请几分钟后再试。' },
+  'Cuộc trò chuyện đã quá dài. Mình bắt đầu cuộc mới giúp em ạ.': { en: 'This conversation is too long. Please start a new one.', zh: '对话过长，请开始新对话。' },
   'Chức năng đặt hàng nhanh đang được cập nhật. Vui lòng đăng nhập để đặt hàng.': {
     en: 'Quick checkout is being updated. Please log in to order.', zh: '快速下单功能正在更新，请登录后下单。',
   },

@@ -273,6 +273,23 @@ export async function notifyShipperAssigned(orderId, shipperId) {
   }
 }
 
+/** Khách nhắn tin cần người trả lời: báo nhân viên có quyền chat với khách. Không ném lỗi. */
+export async function notifyCustomerChat(threadId) {
+  try {
+    const row = db.prepare(`
+      SELECT t.id, t.customer_name, m.body FROM support_threads t JOIN support_messages m ON m.id = t.last_customer_id WHERE t.id = ?
+    `).get(threadId);
+    if (!row) return null;
+    return await sendPushToAdmins({
+      kind: 'support', title: `💬 KHÁCH NHẮN TIN: ${clip(row.customer_name, 60)}`, body: clip(row.body, 140),
+      tag: `support-${row.id}`, threadId: row.id, url: `/quan-tri?chat=${row.id}`,
+    }, { audience: ['support.chat'] });
+  } catch (err) {
+    console.error({ event: 'notify_support_failed', name: err?.name, message: String(err?.message || '').slice(0, 160) });
+    return null;
+  }
+}
+
 /**
  * Báo người duyệt công nợ: đơn nợ mới → kế toán; đã thu tiền, chờ tất toán → mẹ. Không ném lỗi.
  * `stage`: 'pending_accounting' | 'paid_pending_final'.

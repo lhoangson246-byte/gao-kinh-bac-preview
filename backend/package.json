@@ -45,6 +45,7 @@
     "test:sheets": "node test/sheets.mjs",
     "test:chat": "node test/chat.mjs",
     "test:news": "node test/news.mjs",
+    "test:support": "node test/support.mjs",
     "check:live": "node test/live-security.mjs"
   },
   "dependencies": {

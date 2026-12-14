@@ -127,6 +127,16 @@ export const api = {
   product: (id) => request(`/products/${id}`),
   /** Khung chat tư vấn (mascot): { messages: [{ role, content }], lang } → { reply, products, mode }. */
   chat: (payload, { signal } = {}) => request('/chat', { method: 'POST', body: payload, signal }),
+  /** Chat với nhân viên (14/12/2026). Mã bí mật nằm trong thân yêu cầu, không nằm trên đường dẫn. */
+  supportOpen: (body) => request('/support/threads', { method: 'POST', body }),
+  supportSend: (body) => request('/support/messages', { method: 'POST', body }),
+  supportSync: (body, { signal } = {}) => request('/support/sync', { method: 'POST', body, signal }),
+  adminSupportUnread: () => request('/admin/support/unread', { auth: true }),
+  adminSupportThreads: () => request('/admin/support/threads', { auth: true }),
+  adminSupportThread: (id, after = 0) => request(`/admin/support/threads/${id}${after ? `?after=${after}` : ''}`, { auth: true }),
+  adminSupportReply: (id, message, after = 0) => request(`/admin/support/threads/${id}/messages`, { method: 'POST', auth: true, body: { message, after } }),
+  adminSupportRead: (id, upTo) => request(`/admin/support/threads/${id}/read`, { method: 'POST', auth: true, body: { up_to: upTo } }),
+  adminSupportStatus: (id, status) => request(`/admin/support/threads/${id}/status`, { method: 'POST', auth: true, body: { status } }),
   /** Ảnh banner trang chủ và các cài đặt công khai khác. */
   storefront: () => request('/settings/storefront'),
   adminBusiness: () => request('/admin/settings/business', { auth: true }),
