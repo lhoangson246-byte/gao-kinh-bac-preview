@@ -15,6 +15,14 @@ try {
   const suffix = `6${String(Date.now() % 1e6).padStart(6, '0')}`;   // chữ số thứ ba luôn là 6 → đầu số di động hợp lệ
 
   let pub = (await call('/settings/storefront')).data.settings;
+  /* Email liên hệ + banner chuyển sang CẬP NHẬT (14/12/2026) */
+  check('Email liên hệ mặc định hiện cho khách', pub.contact_email === 'gaoketoan@gmail.com', pub.contact_email);
+  const setMail = await call('/admin/settings/storefront', { method: 'PUT', token: owner, body: { contact_email: ' LienHe@Example.com ' } });
+  check('Đổi email: lưu chữ thường, không đụng mã QR và banner', setMail.status === 200 && setMail.data.settings.contact_email === 'lienhe@example.com' && setMail.data.settings.bank_qr_url === pub.bank_qr_url && JSON.stringify(setMail.data.settings.banner_images) === JSON.stringify(pub.banner_images));
+  check('Trang CẬP NHẬT nhận đủ banner và liên hệ', (await call('/admin/settings/business', { token: owner })).data.storefront?.contact_email === 'lienhe@example.com');
+  for (const bad of ['abc', 'a@b', 'x"><script>@a.vn']) check(`Email sai bị từ chối: ${bad}`, (await call('/admin/settings/storefront', { method: 'PUT', token: owner, body: { contact_email: bad } })).status === 400);
+  await call('/admin/settings/storefront', { method: 'PUT', token: owner, body: { contact_email: '' } });
+  check('Xoá trống email: khách không thấy email', (await call('/settings/storefront')).data.settings.contact_email === '');
   check('Mặc định: điện thoại trên hoá đơn là 0986.407.975 - 0979.848.405', pub.invoice?.phones === '0986.407.975 - 0979.848.405', short(pub.invoice));
   check('Mặc định: tài khoản Vietcombank 1204372888, chủ tài khoản công ty', pub.invoice.bank_number === '1204372888' && /LÚA VÀNG/.test(pub.invoice.bank_holder));
   check('Chưa có thông báo nào', Array.isArray(pub.notices) && pub.notices.length === 0);

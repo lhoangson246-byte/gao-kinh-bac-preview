@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { scriptWithSecret } from '../attendanceSheetScript.js';
 import { api } from '../api';
+import BannerSettings from './BannerSettings.jsx';
 import ImagePicker from './ImagePicker.jsx';
 import { invoiceHeader, loadShopSettings } from '../shopInfo.js';
 
@@ -27,12 +28,13 @@ export function noticeSentence(n) {
 
 /**
  * Quản trị → CẬP NHẬT (20/11/2026, chỉ chủ cửa hàng):
+ *  - Trang chủ: ảnh banner, số tư vấn, Zalo, email, các cơ sở (BannerSettings; chuyển từ mục Sản phẩm sang ngày 14/12/2026).
  *  - Thông tin trên hoá đơn: tên công ty, địa chỉ, điện thoại, tài khoản ngân hàng, mã QR chuyển khoản.
  *    Dùng cho hoá đơn in, khung chuyển khoản của khách, đầu báo cáo đóng ngày.
  *  - Thông báo trên banner trang khách: nghỉ lễ / Tết (từ ngày – đến ngày – mở lại ngày) và cập nhật trang web
  *    (từ ngày – đến ngày). Mặc định hiện trước 7 ngày; chọn "Hiện từ ngày" để đổi.
  */
-export default function BusinessUpdate() {
+export default function BusinessUpdate({ notify }) {
   const [data, setData] = useState(null);
   const [invoice, setInvoice] = useState(null);
   const [qr, setQr] = useState('');
@@ -52,7 +54,8 @@ export default function BusinessUpdate() {
     setSheetsUrl(d.sheets?.url || '');
     setNotices(d.notices.map((n) => ({ ...blank(n.kind), ...n, reopen: n.reopen || '', show_from: n.show_from || '' })));
   };
-  useEffect(() => { api.adminBusiness().then(apply).catch((err) => setErrors({ form: err.message })); }, []);
+  const [storefront, setStorefront] = useState(null);
+  useEffect(() => { api.adminBusiness().then((d) => { setStorefront(d.storefront); apply(d); }).catch((err) => setErrors({ form: err.message })); }, []);
 
   const save = async (part) => {
     setBusy(part);
@@ -87,6 +90,8 @@ export default function BusinessUpdate() {
   return (
     <div className="business-update">
       {message && <p className="alert success" role="status">{message}</p>}
+
+      <BannerSettings notify={notify} initial={storefront} />
 
       <section className="form-card flat">
         <h2>Thông tin trên hoá đơn</h2>

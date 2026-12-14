@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { api, isPhone, normalizePhone } from '../api';
+import { loadShopSettings } from '../shopInfo.js';
 import ImagePicker from './ImagePicker.jsx';
 
 const MAX_BANNERS = 6;
@@ -13,14 +14,15 @@ const cleanBranches = (list) => list
   .filter((b) => b.name || b.address || b.phone);
 
 /**
- * Trang chủ: các ảnh banner chạy vòng (mỗi 2,5 giây) và số điện thoại tư vấn.
+ * Quản trị → CẬP NHẬT: các ảnh banner chạy vòng (mỗi 2,5 giây), số điện thoại tư vấn, Zalo, email và các cơ sở.
+ * Mã QR chuyển khoản sửa ở khung "Thông tin trên hoá đơn" ngay bên dưới. `initial` = cài đặt đang lưu.
  * Chỉ đổi trên trang khi bấm "Lưu", nên cửa hàng có thể thử trước khi chốt.
  */
-export default function BannerSettings({ notify }) {
+export default function BannerSettings({ notify, initial }) {
   const [saved, setSaved] = useState(null);     // null = đang tải
   const [images, setImages] = useState([]);
   const [phone, setPhone] = useState('');
-  const [qr, setQr] = useState('');
+  const [email, setEmail] = useState('');
   const [zalo, setZalo] = useState('');
   const [branches, setBranches] = useState([]);
   const [editing, setEditing] = useState(null); // vị trí ảnh đang mở ô chọn ảnh
@@ -34,30 +36,25 @@ export default function BannerSettings({ notify }) {
       images: list,
       phone: settings?.contact_phone || '',
       zalo: settings?.zalo_phone || '',
-      qr: settings?.bank_qr_url || '',
+      email: settings?.contact_email || '',
       branches: (settings?.branches || []).map((b) => ({ name: b.name || '', address: b.address || '', phone: b.phone || '' })),
     };
     setSaved(next);
     setImages(next.images);
     setPhone(next.phone);
     setZalo(next.zalo);
-    setQr(next.qr);
+    setEmail(next.email);
     setBranches(next.branches);
     setEditing(null);
   };
 
-  useEffect(() => {
-    let cancelled = false;
-    api.storefront()
-      .then(({ settings }) => { if (!cancelled) load(settings); })
-      .catch((err) => { if (!cancelled) { load({}); setError(err.message); } });
-    return () => { cancelled = true; };
-  }, []);
+  useEffect(() => { if (initial) load(initial); }, [initial]);
 
   const cleanImages = images.filter(Boolean);
   const dirty = saved !== null && (!sameList(cleanImages, saved.images) || normalizePhone(phone) !== saved.phone
     || (phone.trim() !== '' && !isPhone(phone))
-    || normalizePhone(zalo) !== saved.zalo || (zalo.trim() !== '' && !isPhone(zalo)) || qr !== saved.qr
+    || normalizePhone(zalo) !== saved.zalo || (zalo.trim() !== '' && !isPhone(zalo))
+    || email.trim().toLowerCase() !== saved.email
     || JSON.stringify(cleanBranches(branches)) !== JSON.stringify(cleanBranches(saved.branches)));
   const setBranch = (index, field, value) => {
     setBranches((list) => list.map((b, i) => (i === index ? { ...b, [field]: value } : b)));
@@ -112,11 +109,12 @@ export default function BannerSettings({ notify }) {
         banner_images: cleanImages,
         contact_phone: normalizePhone(phone),
         zalo_phone: normalizePhone(zalo),
-        bank_qr_url: qr || null,
+        contact_email: email.trim(),
         branches: branchList.map((b) => ({ name: b.name, address: b.address, phone: normalizePhone(b.phone) })),
       });
       load(settings);
-      notify('Đã lưu banner, số tư vấn và các cơ sở cửa hàng.');
+      loadShopSettings({ fresh: true });
+      notify('Đã lưu banner, thông tin liên hệ và các cơ sở cửa hàng.');
     } catch (err) {
       setError(err.message);
       setFieldErrors(err.errors || {});
@@ -129,6 +127,7 @@ export default function BannerSettings({ notify }) {
     setImages(saved.images);
     setPhone(saved.phone);
     setZalo(saved.zalo);
+    setEmail(saved.email);
     setBranches(saved.branches);
     setEditing(null);
     setError('');
@@ -230,14 +229,14 @@ export default function BannerSettings({ notify }) {
             </small>}
       </label>
 
-      <div className="contact-phone-field bank-qr-field">
-        <ImagePicker label="Mã QR chuyển khoản" subject="mã QR tài khoản ngân hàng" maxEdge={1200}
-                     value={qr} error={fieldErrors.bank_qr_url} onChange={(url) => setQr(url || '')} />
-        <small className="field-help">
-          Khách chọn “Chuyển khoản ngân hàng” sẽ thấy mã QR này kèm số tiền, rồi gửi ảnh đã chuyển khoản để cửa hàng xác nhận.
-          Nên dùng ảnh QR rõ nét (tải từ ứng dụng ngân hàng, cạnh từ 500px trở lên).
-        </small>
-      </div>
+      <label className="contact-phone-field">Email liên hệ <span className="optional">Không bắt buộc</span>
+        <input className="input" type="email" value={email} autoComplete="off" placeholder="Ví dụ cuahang@gmail.com"
+               onChange={(e) => { setEmail(e.target.value); setFieldErrors((current) => ({ ...current, contact_email: undefined })); }}
+               aria-invalid={!!fieldErrors.contact_email} />
+        {fieldErrors.contact_email
+          ? <small className="err">{fieldErrors.contact_email}</small>
+          : <small className="field-help">Hiện ở chân trang, trang Về chúng tôi và cuối trang Bảng tin. Để trống thì không hiện email.</small>}
+      </label>
 
       <fieldset className="branches-field">
         <legend>Các cơ sở cửa hàng (hiện ở chân trang)</legend>
@@ -265,7 +264,7 @@ export default function BannerSettings({ notify }) {
 
       <div className="form-actions">
         <button type="button" className="btn btn-primary" disabled={!dirty || busy} onClick={save}>
-          {busy ? 'Đang lưu…' : 'Lưu trang chủ'}
+          {busy ? 'Đang lưu…' : 'Lưu banner và liên hệ'}
         </button>
         {dirty && (
           <button type="button" className="btn btn-secondary" disabled={busy} onClick={reset}>

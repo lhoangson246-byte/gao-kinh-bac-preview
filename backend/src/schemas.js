@@ -183,6 +183,7 @@ add('admin', 'PUT', /^\/settings\/storefront\/?$/, obj({
   banner_image_url: bannerUrl.nullable().optional(),
   contact_phone: optionalText(LIMITS.phone),
   zalo_phone: optionalText(LIMITS.phone),
+  contact_email: optionalText(LIMITS.email),
   bank_qr_url: bannerUrl.nullable().optional(),
   branches: z.array(obj({
     name: optionalText(80), address: optionalText(LIMITS.address), phone: optionalText(LIMITS.phone),

@@ -112,6 +112,7 @@ function localBusiness() {
   return {
     '@context': 'https://schema.org', '@type': 'Store', name: SITE_NAME, url: SITE_URL, image: LOGO, priceRange: '₫',
     ...(s.contact_phone ? { telephone: s.contact_phone } : {}),
+    ...(s.contact_email ? { email: s.contact_email } : {}),
     ...(branch?.address ? { address: { '@type': 'PostalAddress', streetAddress: branch.address, addressRegion: 'Bắc Ninh', addressCountry: 'VN' } } : {}),
     areaServed: 'Thành phố Bắc Ninh',
   };
@@ -153,9 +154,9 @@ const card = (p) => `<li class="news-card"><a href="/bang-tin/${esc(p.slug)}">${
 /** Khung cuối trang: mời chat với Bé Gạo, gọi / nhắn Zalo cửa hàng (ô hỏi do ứng dụng React vẽ). */
 function ctaHtml(landing = readLanding()) {
   if (landing.hidden.includes('cta')) return '';
-  const { contact_phone: phone, zalo_phone: zalo } = readStorefront();
+  const { contact_phone: phone, zalo_phone: zalo, contact_email: email } = readStorefront();
   return `<section class="nl-cta" id="lien-he"><div class="nl-cta-text"><h2>${esc(landing.cta.title)}</h2><p>${esc(landing.cta.text)}</p>
-<div class="nl-actions">${phone ? `<a class="btn btn-primary" href="tel:${esc(phone)}">Hotline: ${esc(phone)}</a>` : ''}${zalo || phone ? `<a class="btn btn-ghost" href="https://zalo.me/${esc(zalo || phone)}" rel="noopener">Nhắn Zalo</a>` : ''}<a class="btn btn-ghost" href="/bang-tin/gia-gao-hom-nay">Xem bảng giá gạo hôm nay</a></div></div></section>`;
+<div class="nl-actions">${phone ? `<a class="btn btn-primary" href="tel:${esc(phone)}">Hotline: ${esc(phone)}</a>` : ''}${zalo || phone ? `<a class="btn btn-ghost" href="https://zalo.me/${esc(zalo || phone)}" rel="noopener">Nhắn Zalo</a>` : ''}${email ? `<a class="btn btn-ghost" href="mailto:${esc(email)}">${esc(email)}</a>` : ''}<a class="btn btn-ghost" href="/bang-tin/gia-gao-hom-nay">Xem bảng giá gạo hôm nay</a></div></div></section>`;
 }
 
 const pic = (url, alt) => (url ? `<img src="${esc(url)}" alt="${esc(alt)}" loading="lazy" decoding="async" />` : '');

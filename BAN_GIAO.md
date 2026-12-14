@@ -2126,6 +2126,11 @@ Bảng chấm công mở lúc 16h00 thay cho 17h00, vẫn đóng lúc 24h00 cùn
 - `backend/src/seo.js` dựng sẵn cùng nội dung cho Google. Sửa bố cục ở `NewsLanding.jsx` thì sửa cả `landingPage` trong `seo.js`.
 - Kiểm tra: `node test/news.mjs`, `node test/chat.mjs` (thêm `TEST_TURSO=1` để chạy qua Turso giả).
 
+## Banner và liên hệ chuyển sang CẬP NHẬT, thêm email (14/12/2026)
+
+- Khung "Trang chủ: banner và liên hệ" (ảnh banner, số tư vấn, Zalo, các cơ sở) chuyển từ Quản trị → Sản phẩm sang **Quản trị → CẬP NHẬT**, nằm đầu trang. Mã QR chuyển khoản chỉ còn một chỗ sửa: khung "Thông tin trên hoá đơn" cùng trang.
+- Thêm **email liên hệ** (`contact_email`, mặc định `gaoketoan@gmail.com`): hiện ở chân trang, Về chúng tôi, cuối trang Bảng tin, dữ liệu Store cho Google, và Bé Gạo trả lời khi khách hỏi cách liên hệ. Để trống thì ẩn.
+
 ## Tự kiểm tra an toàn
 
 Có hai nhóm việc: nhóm máy kiểm tra hộ được, và nhóm chỉ chủ cửa hàng kiểm tra được.

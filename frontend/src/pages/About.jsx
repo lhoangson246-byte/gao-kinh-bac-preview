@@ -50,6 +50,7 @@ export default function About() {
 
   const hotline = settings?.contact_phone || '';
   const zalo = settings?.zalo_phone || hotline;
+  const email = settings?.contact_email || '';
 
   return (
     <div className="about-page">
@@ -93,12 +94,13 @@ export default function About() {
               )}
           </section>
 
-          {(hotline || zalo) && (
+          {(hotline || zalo || email) && (
             <section className="about-card about-contact" aria-labelledby="about-contact-title">
               <h2 id="about-contact-title">{t('about.contactTitle')}</h2>
               <div className="about-contact-actions">
                 {hotline && <a className="btn btn-primary" href={`tel:${hotline}`}>☏ {t('about.call', { phone: formatPhone(hotline) })}</a>}
                 {zalo && <a className="btn btn-secondary" href={`https://zalo.me/${zalo}`} target="_blank" rel="noopener noreferrer">Zalo {formatPhone(zalo)}</a>}
+                {email && <a className="btn btn-secondary" href={`mailto:${email}`}>✉ {email}</a>}
               </div>
             </section>
           )}

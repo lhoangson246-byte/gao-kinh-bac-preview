@@ -33,6 +33,7 @@ export default function Footer() {
   const branches = settings?.branches || [];
   const hotline = settings?.contact_phone || '';
   const zalo = settings?.zalo_phone || hotline;
+  const email = settings?.contact_email || '';
 
   return (
     <footer className="footer">
@@ -48,6 +49,7 @@ export default function Footer() {
               <span aria-hidden="true">Zalo</span> {t('zalo.footer', { phone: formatPhone(zalo) })}
             </a>
           )}
+          {email && <a className="footer-email" href={`mailto:${email}`}>✉ {email}</a>}
           <InstallButton variant="footer" />
         </section>
 

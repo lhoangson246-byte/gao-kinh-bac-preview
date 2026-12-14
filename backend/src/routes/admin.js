@@ -1141,6 +1141,7 @@ router.delete('/products/:id/permanent', (req, res, next) => {
  *  - banner_image_url: cách cũ, một ảnh duy nhất ('' = bỏ ảnh)
  *  - contact_phone: số điện thoại tư vấn ('' = ẩn khung liên hệ trên trang chủ)
  *  - zalo_phone: số Zalo nhận báo giá ('' = dùng số tư vấn)
+ *  - contact_email: email liên hệ ('' = ẩn)
  */
 router.put('/settings/storefront', (req, res, next) => {
   try {
@@ -1188,6 +1189,12 @@ router.put('/settings/storefront', (req, res, next) => {
       const phone = raw ? phoneKey(raw) : '';
       if (raw && !phone) errors.zalo_phone = 'Số Zalo không hợp lệ (10 số, ví dụ 0912345678).';
       else updates.push(['zalo_phone', phone]);
+    }
+
+    if (body.contact_email !== undefined && body.contact_email !== null) {
+      const email = (cleanText(body.contact_email, LIMITS.email) || '').toLowerCase();
+      if (email && !/^[a-z0-9._%+-]+@[a-z0-9-]+(\.[a-z0-9-]+)+$/.test(email)) errors.contact_email = 'Email không hợp lệ (ví dụ cuahang@gmail.com).';
+      else updates.push(['contact_email', email]);
     }
 
     // Các cơ sở của cửa hàng (chân trang): tên, địa chỉ bắt buộc, số điện thoại tuỳ chọn.
@@ -1250,7 +1257,8 @@ function businessSettings() {
 const MAPS_KEY_RE = /^AIza[0-9A-Za-z_-]{35}$/;
 const maskKey = (s) => ({ ...s, maps_api_key: s.maps_api_key ? `…${s.maps_api_key.slice(-4)}` : '', sheets: s.sheets ? { url: s.sheets.url ? 'đã nối' : '', secret: s.sheets.secret ? '…' : '' } : undefined });
 const mapsApiKey = () => db.prepare("SELECT value FROM app_settings WHERE key = 'maps_api_key'").get()?.value || '';
-router.get('/settings/business', (req, res) => res.json(businessSettings()));
+// storefront: banner, số điện thoại, email, cơ sở — đọc thẳng database để trang sửa không gặp bản cũ trong bộ nhớ đệm.
+router.get('/settings/business', (req, res) => res.json({ ...businessSettings(), storefront: readStorefront() }));
 router.put('/settings/business', (req, res, next) => {
   try {
     const body = req.body || {};

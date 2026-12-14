@@ -15,7 +15,7 @@ export const askChat = (text = '', view = 'bot') => window.dispatchEvent(new Cus
 function useContact() {
   const settings = useStorefront();
   const phone = settings?.contact_phone || '';
-  return { phone, zalo: settings?.zalo_phone || phone };
+  return { phone, zalo: settings?.zalo_phone || phone, email: settings?.contact_email || '' };
 }
 
 /** Thanh mục của bảng tin (dưới thanh menu chung của web). */
@@ -97,7 +97,7 @@ function Carousel({ label, children }) {
 /** Khung cuối trang: hỏi Bé Gạo giá loại gạo mình cần (mở khung chat và gửi luôn câu hỏi), hoặc gọi / nhắn Zalo. */
 export function AskBanner({ cta }) {
   const { t } = useI18n();
-  const { phone, zalo } = useContact();
+  const { phone, zalo, email } = useContact();
   const [text, setText] = useState('');
   if (!cta) return null;
   const submit = (e) => { e.preventDefault(); askChat(text.trim()); setText(''); };
@@ -116,6 +116,7 @@ export function AskBanner({ cta }) {
         <div className="nl-actions">
           {phone && <a className="btn btn-ghost" href={`tel:${phone}`}>{t('nl.hotline', { phone: formatPhone(phone) })}</a>}
           {zalo && <a className="btn btn-ghost" href={`https://zalo.me/${zalo}`} target="_blank" rel="noopener noreferrer">{t('nl.zalo')}</a>}
+          {email && <a className="btn btn-ghost" href={`mailto:${email}`}>{email}</a>}
           <Link className="btn btn-ghost" to={PRICE_PATH}>{t('nl.fullPrices')}</Link>
         </div>
       </div>

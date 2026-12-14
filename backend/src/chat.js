@@ -49,7 +49,7 @@ export function bigBags(products, preferred = new Set()) {
 
 function shopFacts() {
   const s = readStorefront();
-  const phones = [s.contact_phone, s.zalo_phone && s.zalo_phone !== s.contact_phone ? `Zalo ${s.zalo_phone}` : ''].filter(Boolean).join(', ');
+  const phones = [s.contact_phone, s.zalo_phone && s.zalo_phone !== s.contact_phone ? `Zalo ${s.zalo_phone}` : '', s.contact_email ? `email ${s.contact_email}` : ''].filter(Boolean).join(', ');
   const branches = (s.branches || []).map((b) => `${b.name ? `${b.name}: ` : ''}${b.address}${b.phone ? ` (${b.phone})` : ''}`);
   return { phone: s.contact_phone || '', zalo: s.zalo_phone || '', phones, branches };
 }

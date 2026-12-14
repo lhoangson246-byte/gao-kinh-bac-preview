@@ -1,6 +1,6 @@
 import { Router } from 'express';
 import db from '../db.js';
-import { cleanImageUrl, phoneKey } from '../validate.js';
+import { cleanImageUrl, isEmail, phoneKey } from '../validate.js';
 import { publicPromotion } from '../promotions.js';
 import { activeNotices, parseInvoice, parseNotices } from '../shop-info.js';
 
@@ -16,9 +16,11 @@ export const MAX_BANNERS = 6;
 export const MAX_BRANCHES = 5;
 
 /** Các khoá đọc từ app_settings. Khoá không nằm ở đây thì không bao giờ trả ra ngoài. */
-const STORED_KEYS = ['banner_images', 'banner_image_url', 'contact_phone', 'zalo_phone', 'store_branches', 'bank_qr_url', 'invoice_info', 'shop_notices'];
-/** Mã QR tài khoản ngân hàng cửa hàng gửi ngày 12/11/2026; đổi được trong Quản trị → Sản phẩm → Cài đặt trang chủ. */
+const STORED_KEYS = ['banner_images', 'banner_image_url', 'contact_phone', 'zalo_phone', 'contact_email', 'store_branches', 'bank_qr_url', 'invoice_info', 'shop_notices'];
+/** Mã QR tài khoản ngân hàng cửa hàng gửi ngày 12/11/2026; đổi được trong Quản trị → CẬP NHẬT. */
 export const DEFAULT_BANK_QR = '/bank-qr.png';
+/** Email liên hệ chủ cửa hàng gửi ngày 14/12/2026; đổi hoặc để trống (ẩn) trong Quản trị → CẬP NHẬT. */
+export const DEFAULT_CONTACT_EMAIL = 'gaoketoan@gmail.com';
 
 /** Danh sách ảnh lưu dạng JSON; bỏ mọi phần tử không còn là đường dẫn ảnh an toàn. */
 function parseBanners(raw) {
@@ -67,6 +69,8 @@ export function readStorefront() {
     contact_phone: phoneKey(stored.contact_phone || ''),
     // Số Zalo riêng; để trống thì trang khách dùng số tư vấn ở trên.
     zalo_phone: phoneKey(stored.zalo_phone || ''),
+    // Chưa từng lưu thì dùng email mặc định; chủ cửa hàng xoá trống thì ẩn.
+    contact_email: stored.contact_email === undefined ? DEFAULT_CONTACT_EMAIL : isEmail(stored.contact_email) ? stored.contact_email : '',
     branches: parseBranches(stored.store_branches),
     // Mã QR chuyển khoản hiện khi khách chọn "Chuyển khoản ngân hàng".
     bank_qr_url: cleanImageUrl(stored.bank_qr_url || '') || DEFAULT_BANK_QR,

@@ -1,7 +1,6 @@
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import { Link, Navigate, useNavigate, useSearchParams } from 'react-router-dom';
 const ImagePicker = lazy(() => import('../components/ImagePicker.jsx'));
-const BannerSettings = lazy(() => import('../components/BannerSettings.jsx'));
 const GroupManager = lazy(() => import('../components/GroupManager.jsx'));
 const UpsellManager = lazy(() => import('../components/UpsellManager.jsx'));
 const CustomerProfiles = lazy(() => import('../components/CustomerProfiles.jsx'));
@@ -589,7 +588,7 @@ export default function Admin() {
             <span aria-hidden="true">☷</span><span>Nhân viên<small>Tài khoản và quyền</small></span>
           </button>}
           {allowed('update') && <button className={tab === 'update' ? 'active' : ''} onClick={() => setTab('update')}>
-            <span aria-hidden="true">⟳</span><span>CẬP NHẬT<small>Hoá đơn, mã QR, thông báo nghỉ lễ</small></span>
+            <span aria-hidden="true">⟳</span><span>CẬP NHẬT<small>Banner, liên hệ, hoá đơn, thông báo</small></span>
           </button>}
           {['inventory.view', 'inventory.receive', 'inventory.transfer', 'inventory.count'].some((p) => can(p)) && <Link to="/quan-tri/kho" className="admin-sidebar-link">
             <span aria-hidden="true">📦</span>
@@ -666,7 +665,7 @@ export default function Admin() {
                 <div>
                   <p className="eyebrow dark"><span></span>Thông tin cửa hàng</p>
                   <h1>Cập nhật</h1>
-                  <p>Thông tin in trên hoá đơn (mã QR, địa chỉ, điện thoại, số tài khoản) và thông báo nghỉ lễ, Tết, cập nhật trang web.</p>
+                  <p>Banner và liên hệ trên trang khách, thông tin in trên hoá đơn (mã QR, địa chỉ, số tài khoản), thông báo nghỉ lễ và cập nhật trang web.</p>
                 </div>
               </div>
               )}
@@ -718,7 +717,7 @@ export default function Admin() {
               {tab === 'activity' ? <ActivityLog />
                 : tab === 'about' ? <AboutManager />
                 : tab === 'news' ? <NewsManager />
-                : tab === 'update' ? <BusinessUpdate />
+                : tab === 'update' ? <BusinessUpdate notify={notify} />
                 : tab === 'codes' ? <DiscountCodeManager />
                 : tab === 'staff' ? <StaffManager />
                 : tab === 'wholesale' ? <WholesaleManager />
@@ -999,7 +998,6 @@ export default function Admin() {
                   <GroupManager groups={groups} products={products} notify={notify}
                                 onChanged={() => reload({ refreshProducts: true })} onReordered={setGroups} />
                   <UpsellManager products={products} notify={notify} onSaved={setProducts} />
-                  <BannerSettings notify={notify} />
                   {showForm && (
                     <div className="product-form-wrap">
                       <form className="form-card flat product-form" onSubmit={submitProduct}>
