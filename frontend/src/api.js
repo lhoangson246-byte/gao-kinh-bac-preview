@@ -76,6 +76,9 @@ async function uploadImage(blob, path = '/admin/images', extraHeaders = {}) {
   return data;
 }
 
+/** Đường dẫn mở một giấy tờ nội bộ ngay trên trình duyệt (cần đăng nhập và có quyền). */
+export const documentFileUrl = (id) => `${BASE}/api/admin/documents/files/${id}/content`;
+
 /** Tải một tệp (Excel) từ API rồi lưu về máy. */
 async function downloadFile(path, fallbackName) {
   let response;
@@ -258,6 +261,23 @@ export const api = {
   adminAboutCreateReview: (review) => request('/admin/about/reviews', { method: 'POST', auth: true, body: review }),
   adminAboutUpdateReview: (id, review) => request(`/admin/about/reviews/${id}`, { method: 'PUT', auth: true, body: review }),
   adminAboutDeleteReview: (id) => request(`/admin/about/reviews/${id}`, { method: 'DELETE', auth: true }),
+  /** Giấy tờ nội bộ (14/12/2026): biểu mẫu, phiếu / hợp đồng đã lập, tệp tải lên. */
+  documentTemplates: () => request('/admin/documents/templates', { auth: true }),
+  documentTemplate: (id) => request(`/admin/documents/templates/${id}`, { auth: true }),
+  documentTemplateCreate: (body) => request('/admin/documents/templates', { method: 'POST', auth: true, body }),
+  documentTemplateSave: (id, body) => request(`/admin/documents/templates/${id}`, { method: 'PUT', auth: true, body }),
+  documentTemplateDelete: (id) => request(`/admin/documents/templates/${id}`, { method: 'DELETE', auth: true }),
+  documentForms: ({ q = '', template = '', limit = 20, offset = 0 } = {}) =>
+    request(`/admin/documents/forms?${new URLSearchParams({ limit: String(limit), offset: String(offset), ...(q ? { q } : {}), ...(template ? { template: String(template) } : {}) })}`, { auth: true }),
+  documentForm: (id) => request(`/admin/documents/forms/${id}`, { auth: true }),
+  documentFormCreate: (body) => request('/admin/documents/forms', { method: 'POST', auth: true, body }),
+  documentFormUpdate: (id, body) => request(`/admin/documents/forms/${id}`, { method: 'PUT', auth: true, body }),
+  documentFormDelete: (id) => request(`/admin/documents/forms/${id}`, { method: 'DELETE', auth: true }),
+  documentSource: (code) => request(`/admin/documents/source/${encodeURIComponent(code)}`, { auth: true }),
+  documentFiles: () => request('/admin/documents/files', { auth: true }),
+  documentFileUpload: (blob, meta) => uploadImage(blob, '/admin/documents/files', { 'X-Document-Meta': encodeURIComponent(JSON.stringify(meta)) }),
+  documentFileUpdate: (id, body) => request(`/admin/documents/files/${id}`, { method: 'PUT', auth: true, body }),
+  documentFileDelete: (id) => request(`/admin/documents/files/${id}`, { method: 'DELETE', auth: true }),
   /** Bảng tin (13/12/2026). */
   news: (category = '') => request(`/news${category ? `?category=${encodeURIComponent(category)}` : ''}`),
   newsToday: () => request('/news/gia-gao-hom-nay'),

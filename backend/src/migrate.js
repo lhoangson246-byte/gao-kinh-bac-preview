@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto';
 import { parseWeightKg } from './constants.js';
+import { BUILTIN_TEMPLATES } from './doc-templates.js';
 import { SCHEMA_VERSION } from './schema-version.js';
 
 // Giữ nguyên thứ tự và điều kiện của các migration cũ; chỉ chạy theo lệnh triển khai.
@@ -1637,6 +1638,59 @@ if (!db.prepare('SELECT 1 FROM app_migrations WHERE name = ?').get(deleteTestOrd
       }
       db.prepare('INSERT INTO app_migrations (name) VALUES (?)').run(supportForAccounting);
     })();
+  }
+
+  // Giấy tờ nội bộ (14/12/2026): biểu mẫu, phiếu / hợp đồng đã lập, tệp tải lên. Xem routes/documents.js.
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS doc_templates (
+      id           INTEGER PRIMARY KEY AUTOINCREMENT,
+      builtin_key  TEXT UNIQUE,               -- mẫu có sẵn; NULL = mẫu chủ cửa hàng tự thêm
+      name         TEXT NOT NULL,
+      layout       TEXT NOT NULL CHECK (layout IN ('slip', 'paper')),
+      data_json    TEXT,                      -- NULL = dùng mẫu gốc trong doc-templates.js
+      updated_by   INTEGER REFERENCES users(id) ON DELETE SET NULL,
+      updated_name TEXT,
+      created_at   TEXT NOT NULL DEFAULT (datetime('now')),
+      updated_at   TEXT
+    );
+    CREATE TABLE IF NOT EXISTS doc_forms (
+      id            INTEGER PRIMARY KEY AUTOINCREMENT,
+      template_id   INTEGER REFERENCES doc_templates(id) ON DELETE SET NULL,
+      template_name TEXT NOT NULL,
+      layout        TEXT NOT NULL,
+      number        TEXT NOT NULL,
+      doc_date      TEXT NOT NULL,
+      party         TEXT NOT NULL DEFAULT '',
+      total         INTEGER,
+      search_text   TEXT NOT NULL DEFAULT '',
+      data_json     TEXT NOT NULL,
+      version       INTEGER NOT NULL DEFAULT 1,
+      created_by    INTEGER REFERENCES users(id) ON DELETE SET NULL,
+      created_name  TEXT,
+      updated_by    INTEGER REFERENCES users(id) ON DELETE SET NULL,
+      updated_name  TEXT,
+      created_at    TEXT NOT NULL DEFAULT (datetime('now')),
+      updated_at    TEXT
+    );
+    CREATE INDEX IF NOT EXISTS idx_doc_forms_number ON doc_forms(template_id, number);
+    CREATE TABLE IF NOT EXISTS doc_files (
+      id            TEXT PRIMARY KEY,
+      title         TEXT NOT NULL,
+      category      TEXT NOT NULL,
+      note          TEXT NOT NULL DEFAULT '',
+      file_name     TEXT NOT NULL DEFAULT '',
+      mime          TEXT NOT NULL,
+      size          INTEGER NOT NULL,
+      sha256        TEXT NOT NULL,
+      bytes         BLOB NOT NULL,
+      uploaded_by   INTEGER REFERENCES users(id) ON DELETE SET NULL,
+      uploaded_name TEXT,
+      created_at    TEXT NOT NULL DEFAULT (datetime('now')),
+      updated_at    TEXT
+    );
+  `);
+  for (const [key, item] of Object.entries(BUILTIN_TEMPLATES)) {
+    db.prepare('INSERT OR IGNORE INTO doc_templates (builtin_key, name, layout) VALUES (?, ?, ?)').run(key, item.name, item.layout);
   }
 
   db.prepare('INSERT OR IGNORE INTO app_migrations (name) VALUES (?)').run(SCHEMA_VERSION);

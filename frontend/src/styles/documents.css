@@ -1,0 +1,174 @@
+/*
+ * Giấy tờ nội bộ và các tờ in theo mẫu của cửa hàng (14/12/2026): phiếu xuất kho, hoá đơn tại quầy (.slip, A5 ngang),
+ * hợp đồng (.paper, A4 dọc). Cỡ chữ trong tờ đặt bằng em theo cỡ chữ gốc, để bản in co vừa một tờ.
+ */
+.doc-templates { display: grid; grid-template-columns: repeat(auto-fill, minmax(290px, 1fr)); gap: 12px; margin-bottom: 26px; }
+.doc-template { display: grid; grid-template-columns: 62px minmax(0, 1fr); gap: 16px; align-items: center; padding: 16px; border: 1px solid var(--border); border-radius: 14px; background: #fff; }
+.doc-template h2 { margin: 0; font-family: inherit; font-size: 1.05rem; }
+.doc-template small { color: var(--muted); }
+.doc-template-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; margin-top: 10px; }
+.doc-template.add { display: block; border-style: dashed; background: none; color: var(--green-800); font: inherit; font-weight: 750; cursor: pointer; }
+.doc-template.add:hover { background: #fff; }
+.doc-template.form { grid-template-columns: 1fr; gap: 10px; }
+.doc-template.form label { display: grid; gap: 4px; font-size: .84rem; font-weight: 700; }
+.doc-thumb { display: grid; align-content: start; gap: 5px; width: 50px; height: 66px; padding: 9px 7px; border: 1px solid #b9c2ba; border-radius: 3px; background: #fff; box-shadow: 3px 3px 0 #e4e8e2; }
+.doc-template.slip .doc-thumb { width: 62px; height: 44px; padding: 7px; }
+.doc-thumb i { height: 3px; border-radius: 2px; background: #c3ccc4; }
+.doc-thumb i:first-child { width: 60%; margin: 0 auto; background: var(--green-800); }
+.doc-thumb i:last-child { width: 70%; }
+
+.doc-saved > header { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 10px; }
+.doc-saved h2 { margin: 0; font-family: inherit; font-size: 1.1rem; }
+.doc-saved h2 small { margin-left: 4px; color: var(--muted); font-size: .85rem; }
+.doc-saved > header form { display: flex; flex-wrap: wrap; gap: 8px; }
+.doc-saved > header .input { width: auto; min-width: 190px; }
+.doc-list, .doc-files { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
+.doc-list > li, .doc-files > li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; padding: 10px 14px; border: 1px solid var(--border); border-radius: 12px; background: #fff; }
+.doc-list > li > div, .doc-files > li > div { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; }
+.doc-row { display: grid; flex: 1 1 420px; grid-template-columns: minmax(110px, max-content) minmax(0, 1fr) auto; gap: 14px; align-items: center; min-height: 44px; padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.doc-row:hover strong { text-decoration: underline; }
+.doc-row small, .doc-file small { display: block; color: var(--muted); font-size: .8rem; }
+.doc-row b { white-space: nowrap; }
+.doc-empty { padding: 26px 16px; border: 1px dashed var(--border); border-radius: 12px; color: var(--muted); text-align: center; }
+
+.doc-upload { display: grid; gap: 12px; margin-bottom: 18px; padding: 14px; border: 1px solid var(--border); border-radius: 14px; background: #fff; }
+.doc-drop { position: relative; display: grid; margin: 0; gap: 2px; padding: 20px 16px; border: 2px dashed #b9c6ba; border-radius: 12px; text-align: center; cursor: pointer; overflow-wrap: anywhere; }
+.doc-drop:hover, .doc-drop:focus-within { border-color: var(--green-800); background: var(--green-100); }
+.doc-drop input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
+.doc-drop small { color: var(--muted); }
+.doc-upload-fields { display: grid; flex: 1; grid-template-columns: 2fr 1.3fr 2fr auto; gap: 10px; align-items: end; }
+.doc-upload-fields label, .doc-fields label { display: grid; gap: 4px; font-size: .84rem; font-weight: 700; }
+.doc-filter { display: flex; align-items: center; gap: 8px; margin-bottom: 10px; font-weight: 700; }
+.doc-filter select { width: auto; }
+.doc-file { display: grid; flex: 1 1 340px; grid-template-columns: 52px minmax(0, 1fr); gap: 14px; align-items: center; color: inherit; text-decoration: none; }
+.doc-file:hover strong { text-decoration: underline; }
+.doc-file img, .doc-file-icon { width: 52px; height: 60px; border: 1px solid var(--border); border-radius: 6px; object-fit: cover; object-position: top; }
+.doc-file-icon { display: grid; place-items: center; background: #f7e9e6; color: #a5341f; font-size: .82rem; font-weight: 800; }
+.doc-file em { display: block; font-size: .85rem; }
+
+/* Màn hình soạn */
+.doc-bar { position: sticky; z-index: 20; top: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; margin: -16px -8px 12px; padding: 10px 8px; border-bottom: 1px solid var(--border); background: #f6f5ef; }
+.doc-bar-title { flex: 1; min-width: 180px; }
+.doc-bar-title small { display: block; color: var(--muted); }
+.doc-bar-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.doc-fields, .doc-fields form { display: flex; flex-wrap: wrap; align-items: end; gap: 10px 14px; }
+.doc-fields { margin-bottom: 14px; }
+.doc-fields label, .doc-fields .input, .doc-upload-fields .input { margin: 0; }
+.doc-fields form { margin-left: auto; }
+.doc-note { width: min(210mm, 100%); margin: 12px auto 0; color: var(--muted); font-size: .86rem; }
+.doc-desk { padding: 18px; overflow-x: auto; border-radius: 12px; background: #dfe3dc; }
+.paper-tools { position: sticky; z-index: 19; top: 68px; display: flex; flex-wrap: wrap; gap: 6px 12px; margin-bottom: 10px; padding: 8px; border: 1px solid var(--border); border-radius: 10px; background: #fff; }
+.paper-tools > span { display: flex; gap: 3px; }
+.paper-tools button { min-width: 36px; min-height: 36px; padding: 4px 9px; border: 1px solid transparent; border-radius: 7px; background: #f0f2ee; color: var(--ink); font: inherit; font-size: .86rem; cursor: pointer; }
+.paper-tools button:hover:not(:disabled) { border-color: var(--green-800); }
+.paper-tools button[aria-pressed='true'] { background: var(--green-800); color: #fff; }
+.paper-tools button:disabled { opacity: .4; cursor: default; }
+
+/* Tờ giấy */
+.doc-sheet { box-sizing: border-box; color: #000; background: #fff; font-family: 'Times New Roman', Times, 'Liberation Serif', serif; font-size: 12pt; line-height: 1.3; }
+.doc-sheet p, .doc-sheet h2 { margin: 0; color: #000; font-family: inherit; }
+.doc-sheet.editing { margin: 0 auto; box-shadow: 0 2px 14px rgb(30 45 35 / .22); }
+.doc-sheet.slip { line-height: 1.2; }
+.doc-sheet.slip.editing { width: 210mm; min-height: 148mm; padding: 6mm 9mm; }
+.doc-sheet.paper.editing { width: 210mm; min-height: 297mm; padding: 20mm 16mm 20mm 25mm; }
+.doc-edit { border-radius: 2px; outline: none; white-space: pre-wrap; overflow-wrap: anywhere; cursor: text; transition: background-color .12s; }
+.doc-edit:hover { background: #fdf6d8; }
+.doc-edit:focus { background: #fff8cf; box-shadow: 0 0 0 2px #e0b93c; }
+.doc-edit:empty { display: inline-block; min-width: 3em; background: #eef5ea; }
+.doc-edit:empty::before { color: #6d7a70; content: attr(data-placeholder) '\200b'; font-style: normal; font-weight: 400; }
+.doc-edit.strong, .doc-sheet .strong { font-weight: 700; }
+.doc-date { position: relative; }
+.doc-date button { padding: 0; border: 0; border-radius: 2px; background: none; color: inherit; font: inherit; cursor: pointer; }
+.doc-date button:hover, .doc-date button:focus-visible { background: #fdf6d8; box-shadow: 0 0 0 2px #e0b93c; outline: none; }
+.doc-date input { position: absolute; left: 0; bottom: 0; width: 1px; height: 1px; border: 0; padding: 0; opacity: 0; pointer-events: none; }
+.doc-chip { padding: 0 6px; border-radius: 4px; background: #d7ead3; font-weight: 400; font-style: normal; }
+
+/* Phiếu xuất kho và hoá đơn quầy */
+.slip-head .upper { text-transform: uppercase; }
+.slip-title { margin: .15em 0 .3em; text-align: center; }
+.slip-title h2 { font-size: 1.22em; font-weight: 700; letter-spacing: .01em; }
+.slip-info { display: grid; grid-template-columns: 8.6em minmax(0, 1fr); gap: .08em .9em; margin: 0 1em .35em 2.6em; }
+.slip-info p { min-width: 0; }
+.slip-pair { display: grid; grid-template-columns: 1fr 1.2fr; }
+.slip-table { width: 100%; border: 3px double #000; border-collapse: collapse; table-layout: fixed; }
+.slip-table .c-no { width: 8%; }
+.slip-table .c-unit { width: 12%; }
+.slip-table .c-qty { width: 13%; }
+.slip-table .c-price { width: 13%; }
+.slip-table .c-amount { width: 16%; }
+.slip-table th, .slip-table td { padding: .12em .4em; border-right: 1px solid #000; border-left: 1px solid #000; font-weight: 400; text-align: left; vertical-align: middle; overflow-wrap: anywhere; }
+.slip-table th { border-bottom: 1px solid #000; font-weight: 700; text-align: center; }
+.slip-table tbody td { border-bottom: 1px dotted #000; }
+.slip-table tbody tr:last-child td { border-bottom: 0; }
+.slip-table .slip-total td { border-top: 1px solid #000; }
+.slip-table .mid { position: relative; text-align: center; }
+.slip-table .num { text-align: right; font-variant-numeric: tabular-nums; }
+.slip-table td .doc-edit.num { display: inline-block; min-width: 100%; }
+.slip-table tr { break-inside: avoid; }
+.slip-remove { position: absolute; top: 50%; left: 2px; width: 22px; height: 22px; border: 0; border-radius: 50%; background: #f7e3de; color: #a5341f; font: 700 14px/1 Arial, sans-serif; cursor: pointer; transform: translateY(-50%); }
+.slip-add { margin: 6px 0; padding: 6px 12px; border: 1px dashed #7f9a83; border-radius: 8px; background: #f4f8f2; color: var(--green-800); font: 700 13px Arial, sans-serif; cursor: pointer; }
+.slip-words { margin-top: .35em !important; }
+.slip-words span:first-child { display: inline-block; min-width: 10.5em; }
+.slip-attached { display: flex; gap: .4em; margin-top: .2em !important; padding-left: 3em; }
+.slip-attached .dots { flex: 1; min-height: 1.3em; border-bottom: 1px dotted #000; }
+.slip-attached .dots .doc-edit { display: block; min-height: 1.2em; }
+.slip-sign { display: grid; grid-template-columns: 1fr 1fr; margin-top: .7em; text-align: center; break-inside: avoid; }
+.slip-sign div { display: grid; align-content: space-between; justify-items: center; min-height: 5.4em; }
+
+/* Văn bản A4 */
+.doc-sheet.paper { font-size: 13pt; line-height: 1.32; }
+.pb { margin-bottom: .28em !important; white-space: pre-wrap; }
+.pb.a-c, .pb-table .a-c { text-align: center; }
+.pb.a-r, .pb-table .a-r { text-align: right; }
+.pb.a-j { text-align: justify; }
+.pb.a-l, .pb-table .a-l { text-align: left; }
+.pb.d-1 { text-indent: 1.1cm; }
+.pb.d-2 { padding-left: 1.1cm; }
+.pb .doc-edit:empty { text-indent: 0; }
+.pb.z-l { font-size: 1.08em; }
+.pb.z-s { font-size: .85em; }
+.pb-table { margin: .3em auto .5em; border-collapse: collapse; table-layout: fixed; }
+.pb-table th, .pb-table td { padding: .22em .5em; border: 1px solid #000; font-weight: 400; overflow-wrap: anywhere; white-space: pre-wrap; }
+.pb-table th { font-weight: 700; text-align: center; }
+.pb-table tr { break-inside: avoid; }
+.pb-table .doc-edit { display: block; min-height: 1.2em; }
+.pb-sign { display: grid; grid-template-columns: 1fr 1fr; margin-top: 1em; text-align: center; break-inside: avoid; }
+.pb-sign div { display: grid; align-content: space-between; justify-items: center; min-height: 8.5em; }
+.paper-block { position: relative; }
+.paper-block.active::before { position: absolute; top: 0; bottom: 0; left: -14px; width: 3px; border-radius: 3px; background: #e0b93c; content: ''; }
+.editing .pb-break { margin: 14px 0; border-top: 2px dashed #9aa79c; text-align: center; }
+.editing .pb-break span { position: relative; top: -.8em; padding: 0 10px; background: #fff; color: #6d7a70; font: 12px Arial, sans-serif; }
+
+@media (max-width: 760px) {
+  .doc-upload-fields { grid-template-columns: 1fr; }
+  .doc-saved > header form, .doc-saved > header .input { width: 100%; }
+  .doc-row { flex-basis: 100%; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 12px; }
+  .doc-row strong { grid-column: 1; }
+  .doc-row span { grid-column: 1 / -1; }
+  .doc-row b { grid-row: 1; grid-column: 2; }
+  .doc-bar { top: 0; }
+  .doc-bar-actions { width: 100%; }
+  .doc-bar-actions .btn { flex: 1; }
+  .doc-fields label, .doc-fields form { width: 100%; margin: 0; }
+  .doc-fields .input { width: 100%; }
+  .paper-tools { position: static; }
+  .doc-desk { padding: 10px; }
+}
+
+/* In: chỉ thẻ .doc-print-root hiện ra giấy. */
+.doc-print-root { display: none; }
+.doc-print-root.measure { position: fixed; top: 0; left: -10000px; display: block; width: 192mm; visibility: hidden; }
+@page doc-slip { size: A5 landscape; margin: 6mm 9mm; }
+@page doc-paper { size: A4; margin: 20mm 16mm 20mm 25mm; }
+@page doc-photo { size: A4; margin: 8mm; }
+@media print {
+  html.printing-docs body > *:not(.doc-print-root) { display: none !important; }
+  html.printing-docs .doc-print-root { display: block; color: #000; background: #fff; }
+  html.printing-docs .doc-print-root, html.printing-docs .doc-print-root * { visibility: visible !important; }
+  .doc-print-root .slip { page: doc-slip; }
+  .doc-print-root .paper { page: doc-paper; }
+  .doc-print-root .doc-photo { page: doc-photo; display: block; max-width: 100%; max-height: 278mm; margin: 0 auto; }
+  .doc-print-root .pb { orphans: 2; widows: 2; }
+  .doc-print-root .pb.keep { break-after: avoid; }
+  .doc-print-root .pb-break { height: 0; break-after: page; }
+}

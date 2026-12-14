@@ -2131,6 +2131,19 @@ Bảng chấm công mở lúc 16h00 thay cho 17h00, vẫn đóng lúc 24h00 cùn
 - Khung "Trang chủ: banner và liên hệ" (ảnh banner, số tư vấn, Zalo, các cơ sở) chuyển từ Quản trị → Sản phẩm sang **Quản trị → CẬP NHẬT**, nằm đầu trang. Mã QR chuyển khoản chỉ còn một chỗ sửa: khung "Thông tin trên hoá đơn" cùng trang.
 - Thêm **email liên hệ** (`contact_email`, mặc định `gaoketoan@gmail.com`): hiện ở chân trang, Về chúng tôi, cuối trang Bảng tin, dữ liệu Store cho Google, và Bé Gạo trả lời khi khách hỏi cách liên hệ. Để trống thì ẩn.
 
+## Giấy tờ nội bộ: phiếu xuất kho, hợp đồng, in thẳng trên web; hoá đơn quầy theo mẫu mới (14/12/2026)
+
+- Trang mới **Quản trị → Giấy tờ** (`/quan-tri/giay-to`). Quyền mới `documents.manage` ("Giấy tờ nội bộ"): chủ cửa hàng luôn có; nhân viên chỉ vào được khi chủ cửa hàng tick ở Quản trị → Nhân viên. Mẫu quyền Kế toán có sẵn quyền này, nhưng **tài khoản kế toán đang có KHÔNG tự được thêm** vì ở đây có hợp đồng.
+- **Biểu mẫu và in**: Phiếu xuất kho (A5 ngang, đúng bố cục phiếu giấy) và Hợp đồng nguyên tắc (A4, đủ 8 điều). Bấm thẳng vào chữ trên tờ để sửa, bấm **In ngay** là mở hộp in, không tải tệp về. Phiếu tự tính thành tiền, tổng, số tiền bằng chữ (`frontend/src/moneyWords.js`). Có lấy người nhận và hàng từ mã đơn DH… / HD…, nhân bản phiếu cũ, số phiếu tự tăng sau phiếu đầu tiên.
+- Hợp đồng: Enter thêm đoạn, Ctrl+B / I / U, thanh công cụ căn lề, thêm bảng, ngắt trang, chỗ ký, hoàn tác. Số, ngày và thông tin bên mua là ô điền, sửa một chỗ là đổi ở mọi chỗ.
+- **Sửa mẫu** (chỉ chủ cửa hàng): sửa cả chữ in sẵn rồi bấm Lưu mẫu; "Về mẫu gốc" để lấy lại. Thêm được biểu mẫu khác từ trang trắng hoặc chép từ mẫu có sẵn. Phiếu đã lập giữ nội dung riêng, không đổi theo mẫu.
+- Kho mã GitHub đang công khai nên mẫu gốc (`backend/src/doc-templates.js`) **không** chứa tên người đại diện, người lập phiếu, số tài khoản, thông tin khách. Chủ cửa hàng điền một lần ở "Sửa mẫu"; dữ liệu nằm trong cơ sở dữ liệu.
+- Phiếu xuất kho ở đây là giấy in, **không trừ tồn kho**.
+- **Giấy tờ đã tải lên**: PDF hoặc ảnh, tối đa 4 MB, chỉ chủ cửa hàng tải lên / sửa / xoá. Lưu trong bảng `doc_files`, chỉ mở qua `/api/admin/documents/files/:id/content` khi đã đăng nhập và có quyền, `Cache-Control: no-store`. Không dùng `/api/images` (đường dẫn công khai). Khác mục "Về chúng tôi", nơi giấy chứng nhận hiện cho khách.
+- Bảng mới `doc_templates`, `doc_forms`, `doc_files` (schema `2026-12-14-v2`). Chữ lưu thành đoạn `{ s, b, i, u }`, không lưu HTML. Máy chủ tự tính tổng; hai người sửa cùng phiếu thì người lưu sau được báo (cột `version`). Mọi thay đổi ghi nhật ký.
+- **Hoá đơn tại quầy** in theo bố cục phiếu xuất kho (`frontend/src/components/docs/RetailInvoicePrint.jsx`), A5 ngang: mã số thuế, bảng hàng, giảm giá, voucher, số tiền bằng chữ, chỗ ký. Mã số thuế sửa ở CẬP NHẬT → Thông tin trên hoá đơn.
+- Kiểm thử: `node backend/test/documents.mjs` (chạy thêm với `TEST_TURSO=1`).
+
 ## Tự kiểm tra an toàn
 
 Có hai nhóm việc: nhóm máy kiểm tra hộ được, và nhóm chỉ chủ cửa hàng kiểm tra được.

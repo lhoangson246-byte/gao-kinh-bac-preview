@@ -197,7 +197,7 @@ add('admin', 'DELETE', /^\/products\/[^/]+\/permanent\/?$/);
 add('admin', 'GET', /^\/settings\/business\/?$/);
 add('admin', 'PUT', /^\/settings\/business\/?$/, obj({
   invoice: obj({
-    company: z.string().max(200), company_short: z.string().max(200).optional(), address1: z.string().max(300), address2: z.string().max(300).optional(),
+    company: z.string().max(200), company_short: z.string().max(200).optional(), tax_code: z.string().max(60).optional(), address1: z.string().max(300), address2: z.string().max(300).optional(),
     phones: z.string().max(200), bank_name: z.string().max(100), bank_number: z.string().max(40), bank_holder: z.string().max(200),
   }).optional(),
   notices: z.array(obj({
@@ -447,6 +447,43 @@ add('news-admin', 'PUT', /^\/landing\/?$/, obj({
   cta: obj({ title: text(300), text: text(1000), image_url: imageField }),
   hidden: z.array(z.enum(['stats', 'partners', 'customers', 'sectors', 'prices', 'reasons', 'posts', 'cta'])).max(8),
 }));
+// Giấy tờ nội bộ (14/12/2026): khung dữ liệu ở đây, làm sạch từng ô trong doc-templates.js. Tải tệp lên (POST /files) gửi
+// thẳng nội dung tệp nên kiểm tra riêng trong routes/documents.js.
+const docRun = obj({ s: z.string().max(6000).optional(), f: z.string().max(20).optional(), b: z.boolean().optional(), i: z.boolean().optional(), u: z.boolean().optional() });
+const docCell = z.string().max(1000);
+const docBlock = z.union([
+  obj({ k: z.literal('text'), a: z.string().max(1), d: integer(0, 2), z: z.string().max(1), runs: z.array(docRun).max(200) }),
+  obj({ k: z.literal('table'), width: z.number(), w: z.array(z.number()).max(8), a: z.array(z.string().max(1)).max(8), head: z.array(docCell).min(1).max(8), rows: z.array(z.array(docCell).max(8)).max(100) }),
+  obj({ k: z.literal('sign'), left: docCell, right: docCell, left_name: docCell, right_name: docCell }),
+  obj({ k: z.literal('break') }),
+]);
+const docText = z.string().max(400);
+const docData = z.union([
+  obj({ fields: z.record(z.string().max(30), docText), blocks: z.array(docBlock).min(1).max(300) }),
+  obj({
+    labels: z.record(z.string().max(30), docText), company: docText, company_address: docText, tax_code: docText, receiver: docText, receiver_address: docText,
+    invoice_no: docText, invoice_date: docText, warehouse: docText, warehouse_address: docText, attached: docText, sign_left: docText, sign_right: docText,
+    rows: z.array(obj({ name: docText, unit: docText, quantity: z.number().min(0).max(10_000_000), price: z.number().min(0).max(1_000_000_000) })).max(60),
+  }),
+]);
+const docFile = /^\/files\/[^/]+\/?$/;
+const docTemplate = /^\/templates\/[^/]+\/?$/;
+const docForm = /^\/forms\/[^/]+\/?$/;
+add('documents', 'GET', /^\/files\/?$/);
+add('documents', 'GET', /^\/files\/[^/]+\/content\/?$/);
+add('documents', 'PUT', docFile, obj({ title: text(200), category: text(20), note: optionalText(500) }));
+add('documents', 'DELETE', docFile);
+add('documents', 'GET', /^\/templates\/?$/);
+add('documents', 'GET', docTemplate);
+add('documents', 'POST', /^\/templates\/?$/, obj({ name: text(120), from: id.nullable().optional() }));
+add('documents', 'PUT', docTemplate, obj({ name: text(120), data: docData }));
+add('documents', 'DELETE', docTemplate);
+add('documents', 'GET', /^\/forms\/?$/, empty, obj({ ...page, q: text(120).optional(), template: id.optional() }));
+add('documents', 'GET', docForm);
+add('documents', 'POST', /^\/forms\/?$/, obj({ template_id: id, number: text(60), doc_date: day, data: docData }));
+add('documents', 'PUT', docForm, obj({ number: text(60), doc_date: day, version: integer(1), data: docData }));
+add('documents', 'DELETE', docForm);
+add('documents', 'GET', /^\/source\/[^/]+\/?$/);
 // Khung chat tư vấn: lịch sử ngắn, giới hạn độ dài; độ dài câu hỏi cuối kiểm tra thêm trong routes/chat.js.
 add('chat', 'POST', /^\/?$/, obj({
   messages: z.array(obj({ role: z.enum(['user', 'assistant']), content: text(2400) })).min(1).max(30),

@@ -579,7 +579,7 @@ export default function Admin() {
             <span aria-hidden="true">%</span><span>Mã giảm giá<small>Khuyến mãi theo mã</small></span>
           </button>}
           {allowed('about') && <button className={tab === 'about' ? 'active' : ''} onClick={() => setTab('about')}>
-            <span aria-hidden="true">✦</span><span>Về chúng tôi<small>Giấy tờ và đánh giá</small></span>
+            <span aria-hidden="true">✦</span><span>Về chúng tôi<small>Giấy chứng nhận, đánh giá (khách xem)</small></span>
           </button>}
           {allowed('news') && <button className={tab === 'news' ? 'active' : ''} onClick={() => setTab('news')}>
             <span aria-hidden="true">✎</span><span>Bảng tin<small>Giá gạo, bài viết SEO</small></span>
@@ -597,6 +597,10 @@ export default function Admin() {
           {PRICE_VIEW_PERMISSIONS.some((p) => can(p)) && <Link to="/quan-tri/bang-gia" className="admin-sidebar-link">
             <span aria-hidden="true">💰</span>
             <span>Bảng giá<small>Giá lẻ, giá buôn theo bậc, nhật ký, in</small></span>
+          </Link>}
+          {can('documents.manage') && <Link to="/quan-tri/giay-to" className="admin-sidebar-link">
+            <span aria-hidden="true">🗂</span>
+            <span>Giấy tờ<small>Phiếu xuất kho, hợp đồng, in</small></span>
           </Link>}
           {can('retail.sell') && <Link to="/quan-tri/ban-hang" className="admin-sidebar-link">
             <span aria-hidden="true">◧</span>

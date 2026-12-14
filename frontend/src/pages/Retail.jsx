@@ -10,6 +10,7 @@ import OrderAlerts from '../components/OrderAlerts.jsx';
 import AccountSignup from '../components/AccountSignup.jsx';
 import ProductImage from '../components/ProductImage.jsx';
 import { StorePickupInbox } from '../components/StorePickup.jsx';
+import RetailInvoicePrint from '../components/docs/RetailInvoicePrint.jsx';
 
 const PAYMENT_LABEL = { cash: 'Tiền mặt', transfer: 'Chuyển khoản' };
 const todayISO = () => new Date().toISOString().slice(0, 10);
@@ -603,6 +604,7 @@ function SellTab({ products, policy, onDone, notify }) {
  * ------------------------------------------------------------------ */
 function Receipt({ data, onClose }) {
   const { invoice, customer } = data;
+  const [printing, setPrinting] = useState(false);
   return (
     <div className="receipt" role="status">
       <div className="receipt-head">
@@ -647,9 +649,10 @@ function Receipt({ data, onClose }) {
           {' '}— tổng còn <b>{customer.points.toLocaleString('vi-VN')}</b> điểm.
         </p>
       )}
-      <button type="button" className="btn btn-secondary btn-block" onClick={() => window.print()}>
+      <button type="button" className="btn btn-secondary btn-block" onClick={() => setPrinting(true)}>
         In hoá đơn
       </button>
+      {printing && <RetailInvoicePrint invoice={invoice} onDone={() => setPrinting(false)} />}
     </div>
   );
 }
@@ -759,17 +762,6 @@ function InvoiceLookupTab() {
   const [opened, setOpened] = useState(null);
   const [printInvoice, setPrintInvoice] = useState(null);
   const LIMIT = 20;
-
-  useEffect(() => {
-    if (!printInvoice) return undefined;
-    const clear = () => setPrintInvoice(null);
-    window.addEventListener('afterprint', clear, { once: true });
-    const timer = window.setTimeout(() => window.print(), 50);
-    return () => {
-      window.clearTimeout(timer);
-      window.removeEventListener('afterprint', clear);
-    };
-  }, [printInvoice]);
 
   const run = useCallback(async (nextOffset = 0, filters) => {
     setLoading(true);
@@ -912,46 +904,7 @@ function InvoiceLookupTab() {
           )}
         </>
       )}
-      {printInvoice && <PrintableInvoice invoice={printInvoice} />}
+      {printInvoice && <RetailInvoicePrint key={printInvoice.id} invoice={printInvoice} onDone={() => setPrintInvoice(null)} />}
     </>
-  );
-}
-
-function PrintableInvoice({ invoice }) {
-  return (
-    <section className="print-only-receipt" aria-label={`Hoá đơn ${invoice.code}`}>
-      <header>
-        <img src="/logo-mark.png" alt="" width="54" height="54" />
-        <div><h1>Gạo Kinh Bắc</h1><p>HOÁ ĐƠN BÁN HÀNG</p></div>
-      </header>
-      <div className="print-meta">
-        <p><span>Mã hoá đơn</span><strong>{invoice.code}</strong></p>
-        <p><span>Ngày bán</span><strong>{formatDateTime(invoice.created_at)}</strong></p>
-        <p><span>Khách hàng</span><strong>{invoice.customer_name || 'Khách vãng lai'}</strong></p>
-        {invoice.customer_phone && <p><span>Số điện thoại</span><strong>{invoice.customer_phone}</strong></p>}
-        {invoice.customer_address && <p className="print-address"><span>Địa chỉ</span><strong>{invoice.customer_address}</strong></p>}
-      </div>
-      <table>
-        <thead><tr><th>Sản phẩm</th><th>SL</th><th>Đơn giá</th><th>Thành tiền</th></tr></thead>
-        <tbody>
-          {invoice.items.map((item) => (
-            <tr key={item.id}>
-              <td>{item.product_name}{item.promo ? ' (quà khuyến mãi)' : ''}<small>{item.unit}</small></td>
-              <td>{item.quantity}</td><td>{formatVND(item.price)}</td>
-              <td>{formatVND(item.price * item.quantity)}</td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-      <div className="print-totals">
-        <p><span>Tiền hàng</span><strong>{formatVND(invoice.subtotal)}</strong></p>
-        {invoice.discount > 0 && <p><span>Giảm giá</span><strong>− {formatVND(invoice.discount)}</strong></p>}
-        {invoice.voucher_discount > 0 && <p><span>Voucher đổi điểm</span><strong>− {formatVND(invoice.voucher_discount)}</strong></p>}
-        <p className="print-grand"><span>Khách trả</span><strong>{formatVND(invoice.total)}</strong></p>
-        <p><span>Thanh toán</span><strong>{PAYMENT_LABEL[invoice.payment_method] || invoice.payment_method}</strong></p>
-      </div>
-      {invoice.note && <p className="print-note"><strong>Ghi chú:</strong> {invoice.note}</p>}
-      <footer>Cảm ơn quý khách. Hẹn gặp lại!</footer>
-    </section>
   );
 }

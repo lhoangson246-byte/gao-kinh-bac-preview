@@ -10,6 +10,7 @@ const ACTION_LABEL = {
 const ENTITY_LABEL = {
   order: 'đơn hàng', product: 'sản phẩm', customer_account: 'tài khoản khách',
   retail_customer: 'khách tại quầy', retail_invoice: 'hoá đơn', retail_return: 'phiếu đổi/trả',
+  document_form: 'phiếu / hợp đồng', document_template: 'biểu mẫu', document_file: 'giấy tờ tải lên',
 };
 
 export default function ActivityLog() {

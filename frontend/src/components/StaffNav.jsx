@@ -19,6 +19,7 @@ export default function StaffNav() {
     INVENTORY_PERMISSIONS.some((p) => can(p)) && ['/quan-tri/kho', '📦 Kho hàng'],
     PRICE_VIEW_PERMISSIONS.some((p) => can(p)) && ['/quan-tri/bang-gia', '💰 Bảng giá'],
     can('debt.view') && ['/quan-tri/cong-no', '📒 Công nợ'],
+    can('documents.manage') && ['/quan-tri/giay-to', '🗂 Giấy tờ'],
     ['/quan-tri/cham-cong', '⏱ Chấm công'],
     (isAdmin || ADMIN_TAB_PERMISSIONS.some((p) => can(p))) && ['/quan-tri', '▤ Quản trị'],
   ].filter(Boolean);

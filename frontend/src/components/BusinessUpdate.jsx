@@ -8,6 +8,7 @@ import { invoiceHeader, loadShopSettings } from '../shopInfo.js';
 const FIELDS = [
   ['company', 'Tên công ty (đầu hoá đơn)', 'Công Ty CP Lương Thực Lúa Vàng Châu Á'],
   ['company_short', 'Tên viết tắt (đầu báo cáo đóng ngày)', 'CTY CP LƯƠNG THỰC LÚA VÀNG CHÂU Á'],
+  ['tax_code', 'Mã số thuế (in trên hoá đơn tại quầy)', '2300754410'],
   ['address1', 'Địa chỉ cơ sở 1', 'CS1: 51A Nguyễn Cao - Kinh Bắc - Bắc Ninh'],
   ['address2', 'Địa chỉ cơ sở 2 (để trống nếu không có)', 'CS2: …'],
   ['phones', 'Điện thoại in trên hoá đơn', '0986.407.975 - 0979.848.405'],

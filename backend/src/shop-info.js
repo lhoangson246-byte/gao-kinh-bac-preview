@@ -8,6 +8,7 @@ import { HttpError, cleanText } from './validate.js';
 export const DEFAULT_INVOICE = {
   company: 'Công Ty CP Lương Thực Lúa Vàng Châu Á',
   company_short: 'CTY CP LƯƠNG THỰC LÚA VÀNG CHÂU Á',
+  tax_code: '2300754410',
   address1: 'CS1: 51A Nguyễn Cao - Kinh Bắc - Bắc Ninh',
   address2: 'CS2: Đ.Triệu Việt Vương - Bồ Sơn 4 - Võ Cường - TP.BN',
   phones: '0986.407.975 - 0979.848.405',
@@ -15,10 +16,10 @@ export const DEFAULT_INVOICE = {
   bank_number: '1204372888',
   bank_holder: 'CTY CP LƯƠNG THỰC LÚA VÀNG CHÂU Á',
 };
-const INVOICE_LIMITS = { company: 120, company_short: 120, address1: 200, address2: 200, phones: 120, bank_name: 60, bank_number: 30, bank_holder: 120 };
+const INVOICE_LIMITS = { company: 120, company_short: 120, tax_code: 30, address1: 200, address2: 200, phones: 120, bank_name: 60, bank_number: 30, bank_holder: 120 };
 const REQUIRED = ['company', 'address1', 'phones', 'bank_name', 'bank_number', 'bank_holder'];
 const LABELS = {
-  company: 'Tên công ty', company_short: 'Tên viết tắt', address1: 'Địa chỉ cơ sở 1', address2: 'Địa chỉ cơ sở 2', phones: 'Điện thoại',
+  company: 'Tên công ty', company_short: 'Tên viết tắt', tax_code: 'Mã số thuế', address1: 'Địa chỉ cơ sở 1', address2: 'Địa chỉ cơ sở 2', phones: 'Điện thoại',
   bank_name: 'Ngân hàng', bank_number: 'Số tài khoản', bank_holder: 'Chủ tài khoản',
 };
 
@@ -36,10 +37,13 @@ export function readInvoiceInput(body) {
   const errors = {};
   const out = {};
   for (const [key, max] of Object.entries(INVOICE_LIMITS)) {
+    // Trang quản trị bản cũ (chưa có ô mã số thuế) gửi lên thì giữ mặc định, không xoá trắng.
+    if (key === 'tax_code' && body?.tax_code === undefined) continue;
     const value = cleanText(body?.[key], max) || '';
     if (REQUIRED.includes(key) && !value) errors[key] = `Nhập ${LABELS[key].toLowerCase()}.`;
     out[key] = value;
   }
+  if (out.tax_code && !/^[0-9 -]{10,16}$/.test(out.tax_code)) errors.tax_code = 'Mã số thuế gồm 10 hoặc 13 chữ số.';
   if (out.bank_number && !/^[0-9 .-]{6,30}$/.test(out.bank_number)) errors.bank_number = 'Số tài khoản chỉ gồm chữ số (có thể có dấu cách).';
   if (Object.keys(errors).length) throw new HttpError(400, 'Thông tin hoá đơn chưa hợp lệ.', errors);
   return out;

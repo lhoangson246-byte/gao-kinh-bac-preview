@@ -12,6 +12,7 @@ import './styles.css';
 import './styles/chrome.css';
 import './styles/storefront.css';
 import './styles/staff.css';
+import './styles/documents.css';
 
 ReactDOM.createRoot(document.getElementById('root')).render(
   <React.StrictMode>

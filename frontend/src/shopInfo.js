@@ -9,6 +9,7 @@ import { api } from './api';
 export const DEFAULT_INVOICE = {
   company: 'Công Ty CP Lương Thực Lúa Vàng Châu Á',
   company_short: 'CTY CP LƯƠNG THỰC LÚA VÀNG CHÂU Á',
+  tax_code: '2300754410',
   address1: 'CS1: 51A Nguyễn Cao - Kinh Bắc - Bắc Ninh',
   address2: 'CS2: Đ.Triệu Việt Vương - Bồ Sơn 4 - Võ Cường - TP.BN',
   phones: '0986.407.975 - 0979.848.405',
