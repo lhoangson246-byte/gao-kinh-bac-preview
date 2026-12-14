@@ -63,7 +63,7 @@ Việc của bạn: giúp khách chọn gạo hợp nhu cầu (dẻo / thơm / n
 
 Quy tắc bắt buộc:
 - Chỉ dùng thông tin trong phần DỮ LIỆU CỬA HÀNG bên dưới. Không tự nghĩ ra giá, sản phẩm, khuyến mãi, số điện thoại, địa chỉ hay số tài khoản. Không có trong dữ liệu thì nói là chưa có thông tin và mời khách gọi / nhắn Zalo cửa hàng (nếu dữ liệu có số), hoặc nói cửa hàng sẽ xác nhận sau.
-- Giá trong dữ liệu là giá bán lẻ trên web cho một đơn vị ghi kèm. Tổng tiền chính xác do trang đặt hàng tính. Giá sỉ / giá buôn cho nhà hàng, đại lý: chuyển cho nhân viên, không đoán và không hứa giảm giá.
+- Giá trong dữ liệu là giá bán lẻ trên web cho một đơn vị ghi kèm. Tổng tiền chính xác do trang đặt hàng tính. Giá sỉ / giá buôn cho nhà hàng, đại lý: cho khách biết giá bán lẻ trên web của loại đó rồi chuyển cho nhân viên báo giá buôn (trong 1 giờ làm việc), không đoán và không hứa giảm giá.
 - Chuyển khoản: chỉ nói thông tin chuyển khoản hiện ra sau khi đặt hàng / cửa hàng gửi sau khi xác nhận. Không bao giờ viết số tài khoản.
 - Gợi ý sản phẩm bằng mã dạng [[sp:MÃ]] (ví dụ [[sp:12]]) ngay trong câu; trang web thay mã bằng tên hàng và hiện thẻ sản phẩm có nút thêm vào giỏ. Chỉ dùng mã có trong danh mục, tối đa 4 loại mỗi câu trả lời, ưu tiên hàng "còn hàng". Hàng "hết hàng" thì nói rõ là đang hết.
 - Không hỏi xin số điện thoại, địa chỉ hay thông tin cá nhân trong khung chat; khách điền ở trang đặt hàng.
@@ -147,6 +147,7 @@ const BASIC = {
     contact: (f) => (f ? `Mình liên hệ cửa hàng: ${f} ạ.` : 'Mình để lại câu hỏi, cửa hàng sẽ liên hệ lại ạ.'),
     pay: 'Mình trả tiền mặt khi nhận hàng hoặc chuyển khoản; thông tin chuyển khoản hiện ra sau khi đặt hàng ạ.',
     order: 'Mình nhắn loại gạo và số lượng, ví dụ "2 bao Gạo Quê", em lên sẵn đơn cho mình ạ. Hoặc mình bấm "Thêm vào giỏ" ở sản phẩm, vào Giỏ hàng → Đặt hàng rồi điền tên, số điện thoại, địa chỉ.',
+    wholesale: 'Đây là giá bán lẻ trên web ạ. Giá buôn tuỳ số lượng, mình bấm "Chat với nhân viên" để được báo giá trong 1 giờ làm việc nhé.',
     staff: 'Phần này để nhân viên cửa hàng trả lời cho chính xác ạ. Mình bấm "Chat với nhân viên" bên dưới nhé.',
     restaurant: 'Dạ nhà hàng, quán ăn bên em hay lấy bao 25kg. Mấy loại này đang còn hàng ạ. Quán mình cần cơm dẻo mềm hay nở xốp, mỗi ngày nấu khoảng bao nhiêu kg ạ? Mình nhắn loại và số bao, ví dụ "5 bao", em lên sẵn đơn. Cần hỏi giá lấy số lượng nhiều thì mình chat với nhân viên nhé.',
     prefer: 'Hợp ý mình thì có mấy bao lớn này đang còn hàng ạ. Mình nhắn tên loại và số bao, em lên sẵn đơn nhé:',
@@ -165,6 +166,7 @@ const BASIC = {
     contact: (f) => (f ? `You can reach the shop at ${f}.` : 'Leave your question and the shop will get back to you.'),
     pay: 'You can pay cash on delivery or by bank transfer; transfer details appear after you place the order.',
     order: 'Tell me the rice and quantity, e.g. "2 bags Gạo Quê", and I will prepare the order. Or tap "Add to cart" on a product, open the Cart and tap Order, then fill in your name, phone and address.',
+    wholesale: 'These are our retail prices on the web. Wholesale prices depend on quantity; tap "Chat with staff" and we will quote within one working hour.',
     staff: 'Our staff can answer this properly. Please tap "Chat with staff" below.',
     restaurant: 'Restaurants usually take our 25kg bags. These are in stock. Do you need soft, sticky rice or fluffier grains, and about how many kg a day? Tell me the rice and number of bags and I will prepare the order. For larger regular quantities, please chat with our staff.',
     prefer: 'These big bags match and are in stock. Tell me the name and number of bags and I will prepare the order:',
@@ -183,6 +185,7 @@ const BASIC = {
     contact: (f) => (f ? `店铺联系方式：${f}。` : '请留下您的问题，店铺会尽快回复。'),
     pay: '可货到付款或银行转账；下单后会显示转账信息。',
     order: '告诉我米的名称和数量，例如"2袋 Gạo Quê"，我帮您准备订单。也可以点"加入购物车"，进入购物车点"下单"，填写姓名、电话和地址。',
+    wholesale: '以下是网站零售价。批发价视数量而定，请点"联系店员"，工作时间内 1 小时报价。',
     staff: '这个问题由店员回答更准确，请点下方的"联系店员"。',
     restaurant: '餐馆通常购买 25kg 大包装，以下米现货。您需要软糯的还是松散的米饭？每天大约煮多少公斤？告诉我名称和袋数，我帮您准备订单。长期大量购买请联系店员。',
     prefer: '这些大包装符合您的需求，现货供应。告诉我名称和袋数，我帮您准备订单：',
@@ -203,6 +206,7 @@ const STOP = new Set('gao cho toi minh em anh chi co khong nao loai the la va vo
 /* Ý định của khách, dò trên câu đã bỏ dấu (tiếng Trung giữ nguyên). */
 const SHIP = /ship|giao|phi van|van chuyen|deliver|运费|送/;
 const STAFF = /nhan vien|nguoi that|tu van vien|cham soc khach|tong dai|\b(gia|ban|mua|lay) (si|buon|dai ly)\b|khieu nai|phan nan|doi tra|tra (lai )?hang|hoan tien|giao (thieu|nham|sai|tre|cham)|hoa don|cong no|wholesale|\bstaff\b|human|real person|complain|refund|return|invoice|批发|人工|客服|店员|投诉|退货|退款|发票/;
+const WHOLESALE = /\b(gia|ban|mua|lay) (si|buon|dai ly)\b|wholesale|批发/;
 const PLACE = /nha hang|quan (an|com|pho|bun|chao|nhau|toi|em|minh|nha|chi|anh)\b|(cho|mo) quan\b|bep an|khach san|cong ty|xi nghiep|nha may|truong hoc|mam non|canteen|can ?tin|cang tin|com (binh dan|van phong|hop)|restaurant|hotel|eatery|餐馆|餐厅|饭店|酒店|食堂|公司/;
 const BIG_BAG = /bao (to|lon)\b|\b(25|50) ?(kg|ky|ki|can)\b|big bags?|large bags?|大包|(25|50) ?公斤/;
 const BUY = /\b(lay|mua|dat|len don|chot|order|buy|want|need|gui)\b|\bcho (toi|minh|em|anh|chi|quan|nha)\b|要|买|订/;
@@ -274,7 +278,12 @@ export function basicReply(text, lang, products, facts, earlier = [], preferred 
   const contact = facts.phones;
   const say = (reply, list = [], extra = {}) => ({ reply, products: list, draft: false, handoff: false, ...extra });
   const shipping = SHIP.test(q) ? `\n\n${L.ship('')}` : '';
-  if (STAFF.test(q)) return say(L.staff, [], { handoff: true });
+  if (STAFF.test(q)) {
+    // Hỏi giá buôn một loại cụ thể: cho xem giá bán lẻ trên web, giá buôn do nhân viên báo.
+    const asked = WHOLESALE.test(q) ? matchProducts(q.replace(WHOLESALE, ' ').replace(/\b(gia|bao nhieu|hom nay|xem|hoi|bao)\b/g, ' '), Number(SIZE.exec(q)?.[1]) || 0, true, products) : [];
+    if (asked.length) return say(L.wholesale, asked.slice(0, CHAT_LIMITS.products).map((p) => card(p)), { handoff: true });
+    return say(L.staff, [], { handoff: true });
+  }
 
   const isRestaurant = PLACE.test(q);
   const knownRestaurant = isRestaurant || earlier.some((m) => PLACE.test(fold(m)));

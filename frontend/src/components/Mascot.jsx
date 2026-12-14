@@ -105,6 +105,21 @@ export default function Mascot({ scene = 'greet' }) {
     setChatOpen((cur) => !cur);
   };
   const closeChat = useCallback(() => setChatOpen(false), []);
+
+  // Nút "Hỏi Bé Gạo" / "Nhận báo giá buôn" trong trang (14/12/2026): mở khung chat và gửi luôn câu hỏi của khách.
+  const [ask, setAsk] = useState(null);
+  const clearAsk = useCallback(() => setAsk(null), []);
+  useEffect(() => {
+    const onAsk = (e) => {
+      const { text = '', view = 'bot' } = e.detail || {};
+      setPeek(true); setStep(-1);
+      setChatView(view === 'staff' ? 'staff' : 'bot');
+      setAsk(text ? { text: String(text) } : null);
+      setChatOpen(true);
+    };
+    window.addEventListener('gao:ask', onAsk);
+    return () => window.removeEventListener('gao:ask', onAsk);
+  }, []);
   const open = step >= 0 && !chatOpen;
 
   return (
@@ -135,7 +150,7 @@ export default function Mascot({ scene = 'greet' }) {
         {staffNews > 0 && <span className="mascot-unread" aria-hidden="true">{staffNews}</span>}
       </button>
     </aside>
-    {chatOpen && <Suspense fallback={null}><ChatAssistant onClose={closeChat} view={chatView} onView={setChatView} /></Suspense>}
+    {chatOpen && <Suspense fallback={null}><ChatAssistant onClose={closeChat} view={chatView} onView={setChatView} ask={ask} onAsked={clearAsk} /></Suspense>}
     </>
   );
 }

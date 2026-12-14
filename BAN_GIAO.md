@@ -2115,6 +2115,17 @@ Kiểm thử: `npm run test:chat`, `npm run test:support` (thêm `TEST_TURSO=1` 
 
 Bảng chấm công mở lúc 16h00 thay cho 17h00, vẫn đóng lúc 24h00 cùng ngày. Giờ mở nằm ở `MARK_OPEN_MINUTES` trong `backend/src/routes/attendance.js`; các mục cũ ở trên ghi 17h00 không còn áp dụng.
 
+## Trang Bảng tin theo thiết kế mới (14/12/2026)
+
+- `/bang-tin` là trang giới thiệu theo mẫu chủ cửa hàng gửi: đầu trang, dải con số, đối tác, khách hàng (tách riêng, cuộn ngang), gạo chuyên dụng, giá gạo hôm nay, lý do chọn, bài viết, khung mời chat. Trang chuyên mục, bảng giá và bài viết dùng chung thanh mục và khung mời chat.
+- **Sửa nội dung**: Quản trị → Bảng tin → *Trang bảng tin*. Sửa chữ, con số, ảnh; thêm, xoá, đổi thứ tự đối tác, khách hàng, nhóm gạo, lý do; ẩn từng phần; dùng lại nội dung ban đầu. Chỉ quản trị viên, có ghi nhật ký (`news.landing.update`, `news.landing.reset`).
+- Lưu ở `app_settings` khoá `news_landing`, không thêm bảng. Nội dung ban đầu và kiểm tra dữ liệu: `backend/src/news-landing.js`. API: `GET/PUT/DELETE /api/admin/news/landing`.
+- Số điện thoại và Zalo lấy từ Cài đặt cửa hàng. Giá lấy theo giá bán lẻ trên web; **không hiện giá buôn**. Hỏi giá buôn thì Bé Gạo cho xem giá web rồi mời chat với nhân viên.
+- Ô "Hỏi Bé Gạo" gửi sự kiện `gao:ask` (`{ text, view }`), `Mascot.jsx` mở khung chat và gửi câu hỏi.
+- Hình kho, xe, bàn ăn là hình vẽ (`NewsArt.jsx`); tải ảnh thật lên thì ảnh thật thay thế.
+- `backend/src/seo.js` dựng sẵn cùng nội dung cho Google. Sửa bố cục ở `NewsLanding.jsx` thì sửa cả `landingPage` trong `seo.js`.
+- Kiểm tra: `node test/news.mjs`, `node test/chat.mjs` (thêm `TEST_TURSO=1` để chạy qua Turso giả).
+
 ## Tự kiểm tra an toàn
 
 Có hai nhóm việc: nhóm máy kiểm tra hộ được, và nhóm chỉ chủ cửa hàng kiểm tra được.

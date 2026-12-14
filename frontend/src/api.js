@@ -265,6 +265,9 @@ export const api = {
   adminNews: () => request('/admin/news', { auth: true }),
   adminNewsCreate: (post) => request('/admin/news', { method: 'POST', auth: true, body: post }),
   adminNewsUpdate: (id, post) => request(`/admin/news/${id}`, { method: 'PUT', auth: true, body: post }),
+  adminNewsLanding: () => request('/admin/news/landing', { auth: true }),
+  adminNewsLandingSave: (landing) => request('/admin/news/landing', { method: 'PUT', auth: true, body: landing }),
+  adminNewsLandingReset: () => request('/admin/news/landing', { method: 'DELETE', auth: true }),
   adminNewsDelete: (id) => request(`/admin/news/${id}`, { method: 'DELETE', auth: true }),
   adminOrders: (status, { limit = 30, offset = 0, from = '', to = '', transfer = '' } = {}) => {
     const params = new URLSearchParams({ limit: String(limit), offset: String(offset) });

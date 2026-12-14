@@ -2,6 +2,7 @@ import { ListSkeleton } from './Skeleton.jsx';
 import { lazy, Suspense, useEffect, useState } from 'react';
 import { api } from '../api';
 const ImagePicker = lazy(() => import('./ImagePicker.jsx'));
+const NewsLandingEditor = lazy(() => import('./NewsLandingEditor.jsx'));
 
 const CATEGORIES = [['gia-gao', 'Giá gạo'], ['kien-thuc', 'Kiến thức gạo'], ['tin-tuc', 'Tin cửa hàng']];
 const CATEGORY_LABEL = Object.fromEntries(CATEGORIES);
@@ -34,7 +35,7 @@ function seoChecks(form) {
  * Quản trị bảng tin (13/12/2026): viết bài giá gạo, kiến thức, tin cửa hàng. Khách đọc ở /bang-tin (trong mục
  * "Về chúng tôi"); máy chủ dựng sẵn trang cho Google, tự thêm vào sitemap.xml.
  */
-export default function NewsManager() {
+function PostManager() {
   const [data, setData] = useState(null);
   const [form, setForm] = useState(EMPTY);
   const [editing, setEditing] = useState(null);     // bài đang sửa
@@ -208,5 +209,19 @@ export default function NewsManager() {
         )}
       </section>
     </div>
+  );
+}
+
+export default function NewsManager() {
+  const [tab, setTab] = useState('posts');
+  return (
+    <>
+      <div className="news-tabs" role="group" aria-label="Bảng tin">
+        {[['posts', 'Bài viết'], ['landing', 'Trang bảng tin']].map(([code, label]) => (
+          <button key={code} type="button" className={`btn ${tab === code ? 'btn-primary' : 'btn-secondary'}`} aria-pressed={tab === code} onClick={() => setTab(code)}>{label}</button>
+        ))}
+      </div>
+      {tab === 'posts' ? <PostManager /> : <Suspense fallback={<ListSkeleton rows={4} label="Đang mở…" />}><NewsLandingEditor /></Suspense>}
+    </>
   );
 }

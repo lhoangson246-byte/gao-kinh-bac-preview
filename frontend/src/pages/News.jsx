@@ -3,6 +3,7 @@ import { Link, NavLink, useParams } from 'react-router-dom';
 import { api, formatVND } from '../api';
 import { useI18n } from '../i18n/index.jsx';
 import { ListSkeleton } from '../components/Skeleton.jsx';
+import NewsLanding, { AskBanner, NewsNav } from '../components/NewsLanding.jsx';
 import NotFound from './NotFound.jsx';
 
 const SITE = 'https://gaokinhbac.com';
@@ -81,21 +82,18 @@ export function PriceTable({ items, caption }) {
 }
 
 function Hero({ title, crumbs }) {
-  const { t } = useI18n();
   return (
-    <header className="about-hero">
+    <>
+    <NewsNav />
+    <header className="nl-title">
       <nav className="news-crumbs" aria-label="Breadcrumb">
         {crumbs.map(([name, to], i) => (
           <span key={i}>{i > 0 && ' › '}{to ? <Link to={to}>{name}</Link> : <span>{name}</span>}</span>
         ))}
       </nav>
       <h1>{title}</h1>
-      <nav className="about-tabs" aria-label={t('about.title')}>
-        <NavLink to="/ve-chung-toi" end>{t('about.tabInfo')}</NavLink>
-        <NavLink to="/ve-chung-toi/danh-gia">{t('about.tabReviews')}</NavLink>
-        <NavLink to="/bang-tin" className="active">{t('news.tab')}</NavLink>
-      </nav>
     </header>
+    </>
   );
 }
 
@@ -114,37 +112,50 @@ function Card({ post }) {
   );
 }
 
+/** /bang-tin: trang giới thiệu theo thiết kế 14/12/2026, giá hôm nay và bài mới. */
+function LandingView() {
+  const { t } = useI18n();
+  const [data, setData] = useState(null);
+  const [error, setError] = useState('');
+  useEffect(() => { api.news().then(setData).catch((err) => setError(err.message)); }, []);
+  useSeo(data?.landing.seo.title, data?.landing.seo.description, '/bang-tin');
+  return (
+    <div className="about-page news-page nl">
+      <NewsNav />
+      {error && <p className="alert error" role="alert">{error}</p>}
+      {!data ? !error && <ListSkeleton rows={4} label={t('common.loading')} />
+        : <><NewsLanding data={data} renderPost={(p) => <Card key={p.id} post={p} />} /><AskBanner cta={data.cta} /></>}
+    </div>
+  );
+}
+
 function ListView({ category }) {
   const { t } = useI18n();
-  const [posts, setPosts] = useState(null);
+  const [data, setData] = useState(null);
   const [error, setError] = useState('');
-  const today = new Date(Date.now() + 7 * 3600_000).toISOString().slice(0, 10);
   useEffect(() => {
     let active = true;
-    setPosts(null);
-    api.news(category).then((d) => active && setPosts(d.posts)).catch((err) => active && setError(err.message));
+    setData(null);
+    api.news(category).then((d) => active && setData(d)).catch((err) => active && setError(err.message));
     return () => { active = false; };
   }, [category]);
-  const title = category ? t(`news.cat.${category}`) : t('news.title');
-  useSeo(category ? `${t(`news.cat.${category}`)} — ${t('news.tab')}` : t('news.seoTitle'), t(category === 'gia-gao' ? 'news.seoDescPrice' : 'news.seoDesc'),
-    category ? `/bang-tin/chuyen-muc/${category}` : '/bang-tin');
+  const title = t(`news.cat.${category}`);
+  const posts = data?.posts;
+  useSeo(`${title} — ${t('news.tab')}`, t(category === 'gia-gao' ? 'news.seoDescPrice' : 'news.seoDesc'), `/bang-tin/chuyen-muc/${category}`);
   return (
     <div className="about-page news-page">
-      <Hero title={title} crumbs={[[t('news.home'), '/'], [t('news.tab'), category ? '/bang-tin' : ''], ...(category ? [[title, '']] : [])]} />
+      <Hero title={title} crumbs={[[t('news.home'), '/'], [t('news.tab'), '/bang-tin'], [title, '']]} />
       <nav className="news-cats" aria-label={t('news.categories')}>
         <NavLink to="/bang-tin" end>{t('news.all')}</NavLink>
         {CATEGORY_CODES.map((c) => <NavLink key={c} to={`/bang-tin/chuyen-muc/${c}`}>{t(`news.cat.${c}`)}</NavLink>)}
       </nav>
-      <section className="about-card news-today">
-        <h2><Link to="/bang-tin/gia-gao-hom-nay">{t('news.todayTitle', { day: dayOf(today) })}</Link></h2>
-        <p>{t('news.todayLead')}</p>
-      </section>
       {error && <p className="alert error" role="alert">{error}</p>}
       <section className="about-card">
         {!posts ? <ListSkeleton rows={3} label={t('common.loading')} />
           : posts.length === 0 ? <p className="muted">{t('news.empty')}</p>
           : <ul className="news-list">{posts.map((p) => <Card key={p.id} post={p} />)}</ul>}
       </section>
+      <AskBanner cta={data?.cta} />
     </div>
   );
 }
@@ -173,6 +184,7 @@ function TodayView() {
           <ul className="news-list">{data.posts.map((p) => <Card key={p.id} post={p} />)}</ul>
         </section>
       )}
+      <AskBanner cta={data?.cta} />
     </div>
   );
 }
@@ -181,11 +193,12 @@ function PostView({ slug }) {
   const { t } = useI18n();
   const [post, setPost] = useState(null);
   const [missing, setMissing] = useState(false);
+  const [cta, setCta] = useState(null);
   const [error, setError] = useState('');
   useEffect(() => {
     let active = true;
     setPost(null); setMissing(false);
-    api.newsPost(slug).then((d) => active && setPost(d.post))
+    api.newsPost(slug).then((d) => { if (active) { setPost(d.post); setCta(d.cta); } })
       .catch((err) => { if (!active) return; if (err.status === 404) setMissing(true); else setError(err.message); });
     return () => { active = false; };
   }, [slug]);
@@ -220,6 +233,7 @@ function PostView({ slug }) {
           <ul className="news-list">{post.related.map((p) => <Card key={p.id} post={p} />)}</ul>
         </section>
       )}
+      {post && <AskBanner cta={cta} />}
     </div>
   );
 }
@@ -230,5 +244,5 @@ export default function News() {
   if (category) return CATEGORY_CODES.includes(category) ? <ListView category={category} /> : <NotFound />;
   if (slug === 'gia-gao-hom-nay') return <TodayView />;
   if (slug) return <PostView slug={slug} />;
-  return <ListView category="" />;
+  return <LandingView />;
 }

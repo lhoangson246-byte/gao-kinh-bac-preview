@@ -28,7 +28,7 @@ const draftItems = (products) => products.filter((p) => p.suggested_quantity > 0
  * là thẻ có nút "Thêm vào giỏ" — giá trên thẻ lấy từ máy chủ, đơn hàng vẫn do máy chủ tính lại.
  * `view` = 'bot' (trợ lý) hoặc 'staff' (chat với nhân viên, 14/12/2026).
  */
-export default function ChatAssistant({ onClose, view = 'bot', onView }) {
+export default function ChatAssistant({ onClose, view = 'bot', onView, ask = null, onAsked }) {
   const navigate = useNavigate();
   const { user } = useAuth();
   const { t, lang, unit } = useI18n();
@@ -79,6 +79,13 @@ export default function ChatAssistant({ onClose, view = 'bot', onView }) {
       if (abortRef.current === controller) { abortRef.current = null; setBusy(false); }
     }
   };
+
+  // Câu hỏi khách bấm từ trang (nút "Hỏi Bé Gạo"): gửi một lần; trợ lý đang bận thì để sẵn trong ô nhập.
+  useEffect(() => {
+    if (!ask?.text) return;
+    if (busy) setText(ask.text); else send(ask.text);
+    onAsked?.();
+  }, [ask]);
 
   const pick = (key) => {
     // Hướng dẫn đặt hàng trả lời ngay trên máy, không cần hỏi máy chủ.

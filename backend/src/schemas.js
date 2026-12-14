@@ -428,6 +428,24 @@ add('news-admin', 'GET', /^\/?$/);
 add('news-admin', 'POST', /^\/?$/, obj(newsPost));
 add('news-admin', 'PUT', /^\/\d+\/?$/, obj(newsPost).partial());
 add('news-admin', 'DELETE', /^\/\d+\/?$/);
+// Trang đầu bảng tin (14/12/2026): cắt độ dài, kiểm tra ảnh, bỏ dòng trống làm thêm trong news-landing.js.
+const imageField = text(LIMITS.imageUrl).optional();
+const landingItems = (shape, max) => z.array(obj(Object.fromEntries(shape.map((key) => [key, key === 'image_url' ? imageField : text(600).optional()])))).max(max);
+add('news-admin', 'GET', /^\/landing\/?$/);
+add('news-admin', 'DELETE', /^\/landing\/?$/);
+add('news-admin', 'PUT', /^\/landing\/?$/, obj({
+  seo: obj({ title: text(300), description: text(600) }),
+  hero: obj({ title: text(200), subtitle: text(400), text: text(1000), note: text(400), image_url: imageField }),
+  stats: obj({ items: landingItems(['icon', 'value', 'label', 'note'], 6) }),
+  partners: obj({ title: text(200), text: text(600), items: landingItems(['name', 'note', 'image_url'], 20) }),
+  customers: obj({ title: text(200), text: text(600), items: landingItems(['name', 'kind', 'image_url'], 60) }),
+  sectors: obj({ title: text(200), items: landingItems(['art', 'title', 'text', 'image_url'], 9) }),
+  prices: obj({ title: text(200), text: text(600), wholesale: text(600), count: integer(3, 30) }),
+  reasons: obj({ title: text(200), items: landingItems(['art', 'title', 'text'], 10) }),
+  posts: obj({ title: text(200) }),
+  cta: obj({ title: text(300), text: text(1000), image_url: imageField }),
+  hidden: z.array(z.enum(['stats', 'partners', 'customers', 'sectors', 'prices', 'reasons', 'posts', 'cta'])).max(8),
+}));
 // Khung chat tư vấn: lịch sử ngắn, giới hạn độ dài; độ dài câu hỏi cuối kiểm tra thêm trong routes/chat.js.
 add('chat', 'POST', /^\/?$/, obj({
   messages: z.array(obj({ role: z.enum(['user', 'assistant']), content: text(2400) })).min(1).max(30),

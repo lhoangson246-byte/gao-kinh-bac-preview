@@ -100,6 +100,15 @@ try {
   check('Trang giá gạo: bao nhập đơn vị "kg" cũng ghi đúng "bao 25kg"', /"name":"Gạo Sông Cầu Vàng","unit":"bao 25kg"/.test(JSON.stringify(today.data)), short(today.data));
 } finally { await app.close(); }
 
+/* ---------- 1c. Hỏi giá buôn (phiên riêng để không chạm giới hạn số câu) ---------- */
+app = await fixture({ ANTHROPIC_API_KEY: '', CHAT_MODEL: '' });
+try {
+  const { call } = app;
+  await makeBags(call, app.env);
+  const bulk = await talk(call, 'báo giá buôn gạo đồng nội bao 25kg');
+  check('Hỏi giá buôn một loại → cho giá bán lẻ trên web, giá buôn để nhân viên báo', bulk.handoff === true && bulk.draft === false && bulk.products.length === 1 && bulk.products[0].price === 450000 && /giá bán lẻ/.test(bulk.reply) && !/wholesale|tier/.test(JSON.stringify(bulk.products)), short(bulk));
+} finally { await app.close(); }
+
 /* ---------- 2. Chế độ AI với máy chủ Anthropic giả ---------- */
 const seen = [];
 let behaviour = 'ok';

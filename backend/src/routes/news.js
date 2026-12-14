@@ -5,27 +5,37 @@ import { validateRoutes } from '../schemas.js';
 import { HttpError, toInteger } from '../validate.js';
 import { writeAdminAudit } from '../audit.js';
 import { todayVN } from '../shop-info.js';
+import { readLanding, resetLanding, saveLanding } from '../news-landing.js';
 import { NEWS_CATEGORIES, currentPrices, listAll, listPublished, priceSnapshot, readPostInput, readPublished } from '../news.js';
 
 const CACHE = 'public, s-maxage=60, stale-while-revalidate=300';
+
+/** Khung mời chat cuối trang (dùng chung cho mọi trang bảng tin); cửa hàng ẩn đi thì trả null. */
+const ctaOf = (landing = readLanding()) => (landing.hidden.includes('cta') ? null : landing.cta);
 
 /** /api/news — bảng tin cho khách (chỉ bài đang đăng). */
 export const publicNews = Router();
 publicNews.use(validateRoutes('news'));
 publicNews.get('/', (req, res) => {
   res.set('Cache-Control', CACHE);
-  res.json({ posts: listPublished({ category: String(req.query.category || '') }), categories: NEWS_CATEGORIES });
+  const category = String(req.query.category || '');
+  const { customized, ...landing } = readLanding();
+  res.json({
+    posts: listPublished({ category }), categories: NEWS_CATEGORIES, cta: ctaOf(landing),
+    // Trang đầu bảng tin (14/12/2026): nội dung giới thiệu + giá bán lẻ hôm nay.
+    ...(category ? {} : { landing, day: todayVN(), prices: currentPrices().slice(0, landing.prices.count) }),
+  });
 });
 /** Giá gạo hôm nay: giá bán lẻ đang hiện trên web (tự cập nhật), kèm các bài giá gạo mới nhất. */
 publicNews.get('/gia-gao-hom-nay', (req, res) => {
   res.set('Cache-Control', CACHE);
-  res.json({ day: todayVN(), prices: currentPrices(), posts: listPublished({ category: 'gia-gao', limit: 6 }) });
+  res.json({ day: todayVN(), prices: currentPrices(), posts: listPublished({ category: 'gia-gao', limit: 6 }), cta: ctaOf() });
 });
 publicNews.get('/:slug', (req, res) => {
   const post = readPublished(req.params.slug);
   if (!post) throw new HttpError(404, 'Không tìm thấy bài viết.');
   res.set('Cache-Control', CACHE);
-  res.json({ post, categories: NEWS_CATEGORIES });
+  res.json({ post, categories: NEWS_CATEGORIES, cta: ctaOf() });
 });
 
 /** /api/admin/news — quản trị viên viết, sửa, đăng / gỡ bài. Mọi thay đổi ghi nhật ký. */
@@ -42,6 +52,24 @@ const all = () => ({ posts: listAll(), categories: NEWS_CATEGORIES });
 const auditView = ({ body, ...post }) => ({ ...post, body_length: body?.length ?? 0 });
 
 adminNews.get('/', (req, res) => res.json(all()));
+
+/* Trang đầu bảng tin: chữ, con số, đối tác, khách hàng… (phải đứng trước /:id). */
+adminNews.get('/landing', (req, res) => res.json({ landing: readLanding() }));
+adminNews.put('/landing', (req, res) => {
+  const { customized: _old, ...before } = readLanding();
+  const landing = db.transaction(() => saveLanding(req.body))();
+  writeAdminAudit(req, { action: 'news.landing.update', entityType: 'news_landing', entityId: 1, before, after: landing });
+  res.json({ landing: readLanding() });
+});
+/** Trả về nội dung mặc định. */
+adminNews.delete('/landing', (req, res) => {
+  const { customized, ...before } = readLanding();
+  if (customized) {
+    db.transaction(() => resetLanding())();
+    writeAdminAudit(req, { action: 'news.landing.reset', entityType: 'news_landing', entityId: 1, before });
+  }
+  res.json({ landing: readLanding() });
+});
 
 adminNews.post('/', (req, res) => {
   const post = readPostInput(req.body);

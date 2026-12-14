@@ -91,13 +91,42 @@ try {
   const badImg = await call('/admin/news', { method: 'POST', token: admin, body: { title: 'Ảnh bìa lạ', cover_image_url: 'javascript:alert(1)' } });
   check('Ảnh bìa javascript: bị từ chối', badImg.status === 400, short(badImg.data));
 
+  /* Trang đầu bảng tin (14/12/2026): nội dung sửa được, giá web, khung mời chat */
+  const front = await call('/news');
+  const landing = front.data.landing;
+  check('Trang đầu: có nội dung mặc định, đối tác và khách hàng tách riêng', landing?.partners.items.length === 2 && landing.customers.items.length === 5 && landing.reasons.items.length === 5 && landing.stats.items.length === 4, short(landing));
+  check('Trang đầu: có giá bán lẻ, không giá nhập / tồn / giá buôn', front.data.prices?.length > 0 && front.data.prices.length <= landing.prices.count && !/cost_price|"stock"|wholesale_price|tier/.test(JSON.stringify(front.data.prices)), short(front.data.prices?.[0]));
+  check('Chuyên mục không kèm nội dung trang đầu, vẫn có khung mời chat', await call('/news?category=gia-gao').then((r) => !r.data.landing && !!r.data.cta?.title));
+  check('Trang dựng sẵn: h1, đối tác, khách hàng, giá, JSON-LD Store', /<h1>Gạo Kinh Bắc<\/h1>/.test(list.html) && list.html.includes('id="doi-tac"') && list.html.includes('id="khach-hang"') && list.html.includes('P&amp;Q Vina') && list.html.includes('class="nl-prices"') && /"@type":"Store"/.test(list.html));
+  check('Nội dung trang đầu: chưa đăng nhập 401, khách 403', (await call('/admin/news/landing')).status === 401 && (await call('/admin/news/landing', { method: 'PUT', token: customer, body: landing })).status === 403
+    && (await call('/admin/news/landing', { method: 'DELETE', token: customer })).status === 403);
+  const edited = structuredClone(landing);
+  edited.stats.items[1].value = '600+';
+  edited.customers.items.push({ name: 'Bếp ăn <script>alert(1)</script>', kind: 'kitchen', image_url: '' }, { name: '', kind: 'shop', image_url: '' });
+  edited.hidden = ['reasons'];
+  edited.prices.count = 3;
+  const savedLanding = await call('/admin/news/landing', { method: 'PUT', token: admin, body: edited });
+  check('Sửa trang đầu: lưu được, dòng trống tự bỏ', savedLanding.status === 200 && savedLanding.data.landing.customized && savedLanding.data.landing.customers.items.length === 6, short(savedLanding.data));
+  const after = await call('/news');
+  const afterPage = await page('/bang-tin');
+  check('Khách thấy nội dung mới, phần ẩn không hiện, chữ lạ bị vô hiệu', after.data.prices.length === 3 && afterPage.html.includes('600+') && !afterPage.html.includes('id="ly-do"') && !afterPage.html.includes('<script>alert(1)') && afterPage.html.includes('Bếp ăn &lt;script&gt;'));
+  const badLogo = structuredClone(landing); badLogo.partners.items[0].image_url = 'javascript:alert(1)'; badLogo.partners.items[1].name = '';
+  const bad = await call('/admin/news/landing', { method: 'PUT', token: admin, body: badLogo });
+  check('Ảnh lạ, đối tác thiếu tên bị từ chối và báo đúng ô', bad.status === 400 && bad.data.errors?.['partners.0.image_url'] && bad.data.errors?.['partners.1.name'], short(bad.data));
+  check('Trường lạ bị từ chối', (await call('/admin/news/landing', { method: 'PUT', token: admin, body: { ...landing, cost_price: 1 } })).status === 400);
+  const resetLanding = await call('/admin/news/landing', { method: 'DELETE', token: admin });
+  check('Dùng lại nội dung ban đầu', resetLanding.status === 200 && resetLanding.data.landing.customized === false && resetLanding.data.landing.stats.items[1].value === '500+');
+  const hideCta = structuredClone(landing); hideCta.hidden = ['cta'];
+  await call('/admin/news/landing', { method: 'PUT', token: admin, body: hideCta });
+  check('Ẩn khung mời chat: mọi trang bảng tin đều ẩn', (await call('/news/gia-gao-hom-nay')).data.cta === null && !(await page('/bang-tin/gia-gao-hom-nay')).html.includes('nl-cta'));
+
   /* Gỡ bài */
   await call(`/admin/news/${id}`, { method: 'PUT', token: admin, body: { is_published: false } });
   check('Gỡ bài: khách không xem được nữa', (await call(`/news/${slug}`)).status === 404 && !(await page('/sitemap.xml')).html.includes(slug));
   const del = await call(`/admin/news/${id}`, { method: 'DELETE', token: admin });
   check('Xoá bài', del.status === 200 && !del.data.posts.some((p) => p.id === id));
   const logs = await call('/admin/activity?limit=20', { token: admin });
-  check('Nhật ký ghi tạo / sửa / xoá bài', ['news.create', 'news.update', 'news.delete'].every((a) => JSON.stringify(logs.data).includes(a)), short(logs.status));
+  check('Nhật ký ghi tạo / sửa / xoá bài', ['news.create', 'news.update', 'news.delete', 'news.landing.update', 'news.landing.reset'].every((a) => JSON.stringify(logs.data).includes(a)), short(logs.status));
 } finally { await app.close(); }
 
 console.log(results.join('\n'));
