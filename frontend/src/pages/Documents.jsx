@@ -8,18 +8,31 @@ import { shrink } from '../components/ImagePicker.jsx';
 import DocPrint from '../components/docs/DocPrint.jsx';
 import PaperSheet, { withIds, withoutIds } from '../components/docs/PaperSheet.jsx';
 import SlipSheet, { EMPTY_ROW } from '../components/docs/SlipSheet.jsx';
+import { importFile } from '../components/docs/docImport.js';
 
 /*
  * /quan-tri/giay-to — Giấy tờ nội bộ (14/12/2026), cho chủ cửa hàng và kế toán được giao quyền "Giấy tờ nội bộ".
  *  - Biểu mẫu: lập phiếu xuất kho, hợp đồng… sửa thẳng trên tờ rồi in ngay từ trình duyệt; phiếu đã lưu mở lại, sửa, in, nhân bản.
- *  - Giấy tờ đã tải lên: PDF / ảnh, xem và in không cần tải về. Chỉ chủ cửa hàng tải lên, sửa, xoá tệp và sửa biểu mẫu.
+ *  - Giấy tờ đã tải lên: Word, Excel, PDF, ảnh dưới 50 MB (16/12/2026). PDF / ảnh xem và in ngay; Word / Excel đưa thành biểu mẫu
+ *    để sửa, in trên web. Chỉ chủ cửa hàng tải lên, sửa, xoá tệp và sửa biểu mẫu.
  */
 const PAGE = 20;
-const MAX_FILE = 4 * 1024 * 1024;
+const MAX_FILE = 50 * 1024 * 1024;
+const OPENABLE = /\.(docx|xlsx)$/i;       // Word / Excel mở được để sửa trên web
+const KIND = (mime) => (mime === 'application/pdf' ? 'PDF' : /word/.test(mime) ? 'Word' : /excel|spreadsheet/.test(mime) ? 'Excel' : '');
 const dmy = (iso) => (iso ? `${iso.slice(8, 10)}/${iso.slice(5, 7)}/${iso.slice(0, 4)}` : '');
 const sizeText = (bytes) => (bytes >= 1048576 ? `${(bytes / 1048576).toFixed(1).replace('.', ',')} MB` : `${Math.max(1, Math.round(bytes / 1024))} KB`);
 const toEditor = (layout, data) => (layout === 'paper' ? withIds(data) : { ...data, rows: data.rows.length ? data.rows : [{ ...EMPTY_ROW }] });
 const fromEditor = (layout, data) => (layout === 'paper' ? withoutIds(data) : data);
+
+const startOf = (detail) => ({ templateId: detail.template.id, layout: detail.template.layout, name: detail.template.name, customized: detail.template.customized && detail.template.builtin, numberHint: detail.number_hint, date: detail.today });
+const nameOf = (file) => file.name.replace(/\.[^.]+$/, '').replace(/[_-]+/g, ' ').replace(/\s+/g, ' ').trim();
+/** Đọc tệp Word / Excel ngay trên máy → lưu thành biểu mẫu mới → thông tin để mở trình soạn. */
+async function templateFromFile(file, name) {
+  const { blocks, notes } = await importFile(file);
+  const detail = await api.documentTemplateCreate({ name: (name || nameOf(file)).slice(0, 120), data: { fields: {}, blocks } });
+  return { ...startOf(detail), mode: 'template', data: detail.data, notice: [`Đã lấy nội dung từ ${file.name} và lưu thành biểu mẫu. Xem lại cách trình bày rồi bấm Lưu mẫu nếu có sửa.`, ...notes].join(' ') };
+}
 
 function Sheet({ layout, ...props }) {
   return layout === 'paper' ? <PaperSheet {...props} /> : props.readOnly ? <SlipSheet {...props} /> : <div className="doc-desk"><SlipSheet {...props} /></div>;
@@ -37,7 +50,7 @@ function Editor({ start, onClose, onSaved }) {
   const [dirty, setDirty] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
-  const [message, setMessage] = useState('');
+  const [message, setMessage] = useState(start.notice || '');
   const [printing, setPrinting] = useState(false);
   const [source, setSource] = useState('');
   const touch = (setter) => (value) => { setter(value); setDirty(true); setMessage(''); };
@@ -163,7 +176,7 @@ function Forms({ onOpen, refresh }) {
     setError('');
     try { await action(); } catch (err) { setError(err.message); } finally { setBusy(false); }
   };
-  const start = (detail) => ({ templateId: detail.template.id, layout: detail.template.layout, name: detail.template.name, customized: detail.template.customized && detail.template.builtin, numberHint: detail.number_hint, date: detail.today });
+  const start = startOf;
   const create = (template) => run(async () => {
     const detail = await api.documentTemplate(template.id);
     onOpen({ ...start(detail), mode: 'form', data: detail.data, number: detail.next_number });
@@ -188,6 +201,12 @@ function Forms({ onOpen, refresh }) {
   const addTemplate = (e) => {
     e.preventDefault();
     run(async () => {
+      if (adding.file) {
+        const next = await templateFromFile(adding.file, adding.name);
+        setAdding(null);
+        onOpen(next);
+        return;
+      }
       const detail = await api.documentTemplateCreate({ name: adding.name, from: adding.from ? Number(adding.from) : null });
       setAdding(null);
       onOpen({ ...start(detail), mode: 'template', data: detail.data });
@@ -204,7 +223,7 @@ function Forms({ onOpen, refresh }) {
             <span className="doc-thumb" aria-hidden="true"><i /><i /><i /><i /></span>
             <div>
               <h2>{template.name}</h2>
-              <small>{template.layout === 'slip' ? 'Khổ A5 ngang, tự tính tiền' : 'Khổ A4, sửa được từng đoạn'}</small>
+              <small>{template.layout === 'slip' ? 'Khổ A5 ngang, tự tính tiền' : 'Khổ A4, có bảng và công thức'}</small>
               <div className="doc-template-actions">
                 <button type="button" className="btn btn-primary" disabled={busy} onClick={() => create(template)}>Lập mới</button>
                 {canEdit && <button type="button" className="link-button" disabled={busy} onClick={() => editTemplate(template)}>Sửa mẫu</button>}
@@ -217,13 +236,16 @@ function Forms({ onOpen, refresh }) {
         {canEdit && adding && (
           <form className="doc-template form" onSubmit={addTemplate}>
             <label>Tên biểu mẫu<input className="input" autoFocus required maxLength={120} value={adding.name} placeholder="VD: Biên bản giao nhận" onChange={(e) => setAdding({ ...adding, name: e.target.value })} /></label>
-            <label>Bắt đầu từ
-              <select className="input" value={adding.from} onChange={(e) => setAdding({ ...adding, from: e.target.value })}>
+            <label>Lấy từ tệp Word (.docx), Excel (.xlsx) dưới 50 MB
+              <input className="input" type="file" accept=".docx,.xlsx,.doc,.xls" onChange={(e) => { const file = e.target.files[0] || null; setError(''); setAdding({ ...adding, file, from: '', name: adding.name || (file ? nameOf(file).slice(0, 120) : '') }); }} />
+            </label>
+            <label>{adding.file ? 'Hoặc bỏ tệp, bắt đầu từ' : 'Hoặc bắt đầu từ'}
+              <select className="input" disabled={!!adding.file} value={adding.from} onChange={(e) => setAdding({ ...adding, from: e.target.value })}>
                 <option value="">Trang A4 trắng</option>
                 {templates.map((x) => <option key={x.id} value={x.id}>Chép từ {x.name}</option>)}
               </select>
             </label>
-            <div className="form-actions"><button className="btn btn-primary" disabled={busy}>Tạo mẫu</button><button type="button" className="btn btn-ghost" onClick={() => setAdding(null)}>Thôi</button></div>
+            <div className="form-actions"><button className="btn btn-primary" disabled={busy}>{busy ? 'Đang tạo…' : 'Tạo mẫu'}</button><button type="button" className="btn btn-ghost" onClick={() => setAdding(null)}>Thôi</button></div>
           </form>
         )}
       </section>
@@ -270,7 +292,13 @@ function Forms({ onOpen, refresh }) {
 }
 
 /* ---------- Giấy tờ tải lên ---------- */
-function Files() {
+/** PDF / ảnh nhỏ mở thẳng trên trình duyệt; Word, Excel và tệp lớn gửi từng phần thì lưu về máy. */
+const inline = (row) => !row.parts && !['Word', 'Excel'].includes(KIND(row.mime));
+function FileLink({ row, onSave, children }) {
+  return inline(row) ? <a className="doc-file" href={documentFileUrl(row.id)} target="_blank" rel="noopener">{children}</a>
+    : <button type="button" className="doc-file" title="Tải về máy" onClick={onSave}>{children}</button>;
+}
+function Files({ onOpen }) {
   const [data, setData] = useState(null);
   const [error, setError] = useState('');
   const [message, setMessage] = useState('');
@@ -280,6 +308,7 @@ function Files() {
   const [busy, setBusy] = useState(false);
   const [printing, setPrinting] = useState(null);
   const [category, setCategory] = useState('');
+  const [progress, setProgress] = useState('');
   const input = useRef(null);
   const load = useCallback(() => api.documentFiles().then(setData).catch((err) => setError(err.message)), []);
   useEffect(() => { load(); }, [load]);
@@ -288,23 +317,24 @@ function Files() {
     setBusy(true);
     setError('');
     setMessage('');
-    try { await action(); } catch (err) { setError(err.message); } finally { setBusy(false); }
+    try { await action(); } catch (err) { setError(err.message); } finally { setBusy(false); setProgress(''); }
   };
+  const percent = (word) => (ratio) => setProgress(`${word} ${Math.round(ratio * 100)}%`);
   const choose = (picked) => {
     setError('');
     setMessage('');
     if (!picked) return;
-    if (picked.type !== 'application/pdf' && !/^image\/(jpeg|png|webp)$/.test(picked.type)) { setError('Chỉ nhận tệp PDF hoặc ảnh JPG, PNG, WEBP. Tệp Word, Excel: chọn "Lưu thành PDF" rồi tải lên.'); return; }
-    if (picked.type === 'application/pdf' && picked.size > MAX_FILE) { setError(`Tệp PDF nặng ${sizeText(picked.size)}, tối đa 4 MB. Hãy giảm dung lượng PDF hoặc chụp ảnh từng trang.`); return; }
+    if (!/\.(docx?|xlsx?|pdf|jpe?g|png|webp)$/i.test(picked.name)) { setError('Chỉ nhận tệp Word (.doc, .docx), Excel (.xls, .xlsx), PDF hoặc ảnh JPG, PNG, WEBP.'); return; }
+    if (picked.size > MAX_FILE) { setError(`Tệp nặng ${sizeText(picked.size)}, tối đa 50 MB.`); return; }
     setFile(picked);
-    setMeta((cur) => ({ ...cur, title: picked.name.replace(/\.[^.]+$/, '').replace(/[_-]+/g, ' ').slice(0, 200) }));
+    setMeta((cur) => ({ ...cur, title: nameOf(picked).slice(0, 200) }));
   };
   const upload = (e) => {
     e.preventDefault();
     run(async () => {
       // Ảnh nhẹ giữ nguyên cho nét; ảnh chụp điện thoại thì thu nhỏ, vẫn đủ rõ để in khổ A4.
-      const blob = file.type !== 'application/pdf' && file.size > 1.5 * 1024 * 1024 ? await shrink(file, 2600) : file;
-      await api.documentFileUpload(blob, { ...meta, file_name: file.name });
+      const blob = /^image\//.test(file.type) && file.size > 1.5 * 1024 * 1024 ? await shrink(file, 2600) : file;
+      await api.documentFileUpload(blob, { ...meta, file_name: file.name }, percent('Đang tải lên'));
       setFile(null);
       if (input.current) input.current.value = '';
       setMeta({ title: '', category: 'khac', note: '' });
@@ -313,6 +343,12 @@ function Files() {
     });
   };
   const saveEdit = (e) => { e.preventDefault(); run(async () => { const { id, title, category: group, note } = editing; await api.documentFileUpdate(id, { title, category: group, note }); setEditing(null); await load(); }); };
+  const save = (row) => run(() => api.documentFileSave(row, row.parts > 1 ? percent('Đang tải về') : undefined));
+  const edit = (row) => run(async () => {
+    setProgress('Đang mở…');
+    const blob = await api.documentFileBlob(row, row.parts > 1 ? percent('Đang mở') : undefined);
+    onOpen(await templateFromFile(new File([blob], row.file_name), row.title));
+  });
   const remove = (row) => window.confirm(`Xoá hẳn giấy tờ "${row.title}"?`) && run(async () => { await api.documentFileDelete(row.id); await load(); });
 
   if (!data) return error ? <p className="alert error" role="alert">{error}</p> : <ListSkeleton rows={4} label="Đang tải giấy tờ…" />;
@@ -323,22 +359,23 @@ function Files() {
       {data.can_upload && (
         <form className="doc-upload" onSubmit={upload}>
           <label className="doc-drop" onDragOver={(e) => e.preventDefault()} onDrop={(e) => { e.preventDefault(); choose(e.dataTransfer.files[0]); }}>
-            <input ref={input} type="file" accept="application/pdf,image/jpeg,image/png,image/webp" onChange={(e) => choose(e.target.files[0])} />
-            <strong>{file ? file.name : 'Chọn tệp PDF hoặc ảnh'}</strong>
-            <small>{file ? `${sizeText(file.size)} · bấm để chọn tệp khác` : 'Bấm để chọn, hoặc kéo tệp thả vào đây. PDF tối đa 4 MB.'}</small>
+            <input ref={input} type="file" accept=".doc,.docx,.xls,.xlsx,.pdf,.jpg,.jpeg,.png,.webp" onChange={(e) => choose(e.target.files[0])} />
+            <strong>{file ? file.name : 'Chọn tệp Word, Excel, PDF hoặc ảnh'}</strong>
+            <small>{file ? `${sizeText(file.size)} · bấm để chọn tệp khác` : 'Bấm để chọn, hoặc kéo tệp thả vào đây. Mỗi tệp dưới 50 MB.'}</small>
           </label>
           {file && (
             <div className="doc-upload-fields">
               <label>Tên giấy tờ<input className="input" required maxLength={200} value={meta.title} onChange={(e) => setMeta({ ...meta, title: e.target.value })} /></label>
               <label>Nhóm<select className="input" value={meta.category} onChange={(e) => setMeta({ ...meta, category: e.target.value })}>{options}</select></label>
               <label>Ghi chú (không bắt buộc)<input className="input" maxLength={500} value={meta.note} onChange={(e) => setMeta({ ...meta, note: e.target.value })} /></label>
-              <button className="btn btn-primary" disabled={busy}>{busy ? 'Đang tải lên…' : 'Tải lên'}</button>
+              <button className="btn btn-primary" disabled={busy}>{busy ? progress || 'Đang tải lên…' : 'Tải lên'}</button>
             </div>
           )}
         </form>
       )}
       {error && <p className="alert error" role="alert">{error}</p>}
       {message && <p className="alert success" role="status">{message}</p>}
+      {busy && progress && !file && <p className="alert success" role="status">{progress}</p>}
       {data.files.length > 0 && (
         <label className="doc-filter">Nhóm<select className="input" value={category} onChange={(e) => setCategory(e.target.value)}><option value="">Tất cả ({data.files.length})</option>{options}</select></label>
       )}
@@ -355,14 +392,16 @@ function Files() {
                 </form>
               ) : (
                 <>
-                  <a className="doc-file" href={documentFileUrl(row.id)} target="_blank" rel="noopener">
-                    {row.mime === 'application/pdf' ? <span className="doc-file-icon">PDF</span> : <img src={documentFileUrl(row.id)} alt="" loading="lazy" />}
+                  <FileLink row={row} onSave={() => save(row)}>
+                    {KIND(row.mime) || row.parts ? <span className={`doc-file-icon ${KIND(row.mime).toLowerCase()}`}>{KIND(row.mime) || 'Ảnh'}</span> : <img src={documentFileUrl(row.id)} alt="" loading="lazy" />}
                     <span><strong>{row.title}</strong><small>{data.categories[row.category]} · {sizeText(row.size)} · {formatDateTime(row.created_at)}{row.uploaded_name ? ` · ${row.uploaded_name}` : ''}</small>{row.note && <em>{row.note}</em>}</span>
-                  </a>
+                  </FileLink>
                   <div>
-                    {row.mime === 'application/pdf'
-                      ? <a className="btn btn-secondary" href={documentFileUrl(row.id)} target="_blank" rel="noopener">Mở để xem, in</a>
-                      : <button type="button" className="btn btn-secondary" onClick={() => setPrinting(row)}>🖨️ In</button>}
+                    {data.can_upload && OPENABLE.test(row.file_name) && <button type="button" className="btn btn-secondary" disabled={busy} title="Tạo một biểu mẫu từ tệp này để sửa và in trên web; tệp gốc giữ nguyên" onClick={() => edit(row)}>Sửa và in trên web</button>}
+                    {!inline(row) ? <button type="button" className={data.can_upload && OPENABLE.test(row.file_name) ? 'link-button' : 'btn btn-secondary'} disabled={busy} onClick={() => save(row)}>Tải về</button>
+                      : row.mime === 'application/pdf'
+                        ? <a className="btn btn-secondary" href={documentFileUrl(row.id)} target="_blank" rel="noopener">Mở để xem, in</a>
+                        : <button type="button" className="btn btn-secondary" onClick={() => setPrinting(row)}>🖨️ In</button>}
                     {data.can_upload && <button type="button" className="link-button" onClick={() => setEditing({ ...row })}>Sửa</button>}
                     {data.can_upload && <button type="button" className="link-button danger" disabled={busy} onClick={() => remove(row)}>Xoá</button>}
                   </div>
@@ -400,7 +439,7 @@ export default function Documents() {
               ))}
               <small>Chỉ dùng nội bộ, khách không xem được</small>
             </div>
-            {tab === 'forms' ? <Forms onOpen={open} refresh={refresh} /> : <Files />}
+            {tab === 'forms' ? <Forms onOpen={open} refresh={refresh} /> : <Files onOpen={open} />}
           </>
         )}
       </main>

@@ -79,6 +79,35 @@ async function uploadImage(blob, path = '/admin/images', extraHeaders = {}) {
 /** Đường dẫn mở một giấy tờ nội bộ ngay trên trình duyệt (cần đăng nhập và có quyền). */
 export const documentFileUrl = (id) => `${BASE}/api/admin/documents/files/${id}/content`;
 
+/** Gửi một phần tệp dạng nhị phân; mạng chập chờn thì thử lại tối đa 3 lần. */
+async function sendBytes(method, path, blob, headers = {}) {
+  for (let attempt = 1; ; attempt += 1) {
+    let res = null;
+    try {
+      res = await fetch(`${BASE}/api${path}`, {
+        method, body: blob, credentials: 'include',
+        headers: { 'Content-Type': 'application/octet-stream', 'X-Session-Mode': 'cookie', 'X-CSRF-Protection': '1', ...headers },
+      });
+    } catch { /* mất mạng: thử lại bên dưới */ }
+    if (res?.ok) return res.json();
+    if (attempt < 3 && (!res || res.status >= 500)) { await new Promise((resolve) => { setTimeout(resolve, 800 * attempt); }); continue; }
+    const data = res ? await res.json().catch(() => ({})) : {};
+    const err = new Error(data.message || (res?.status === 413 ? 'Tệp quá nặng.' : 'Chưa tải được tệp lên. Vui lòng kiểm tra mạng rồi thử lại.'));
+    err.status = res?.status || 0;
+    throw err;
+  }
+}
+const saveBlob = (blob, name) => {
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = name;
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  window.setTimeout(() => URL.revokeObjectURL(url), 60_000);
+};
+
 /** Tải một tệp (Excel) từ API rồi lưu về máy. */
 async function downloadFile(path, fallbackName) {
   let response;
@@ -277,7 +306,29 @@ export const api = {
   documentFormDelete: (id) => request(`/admin/documents/forms/${id}`, { method: 'DELETE', auth: true }),
   documentSource: (code) => request(`/admin/documents/source/${encodeURIComponent(code)}`, { auth: true }),
   documentFiles: () => request('/admin/documents/files', { auth: true }),
-  documentFileUpload: (blob, meta) => uploadImage(blob, '/admin/documents/files', { 'X-Document-Meta': encodeURIComponent(JSON.stringify(meta)) }),
+  /** Giấy tờ: tới 3 MB gửi một lượt; lớn hơn (tới 50 MB) cắt từng phần. onProgress(0 – 1). */
+  documentFileUpload: async (blob, meta, onProgress) => {
+    if (blob.size <= 3 * 1024 * 1024) return sendBytes('POST', '/admin/documents/files', blob, { 'X-Document-Meta': encodeURIComponent(JSON.stringify(meta)) });
+    const { id, parts, part_bytes: size } = await request('/admin/documents/uploads', { method: 'POST', auth: true, body: { ...meta, size: blob.size } });
+    for (let i = 0; i < parts; i += 1) {
+      onProgress?.(i / parts);
+      await sendBytes('PUT', `/admin/documents/uploads/${id}/parts/${i}`, blob.slice(i * size, (i + 1) * size));
+    }
+    onProgress?.(1);
+    return request(`/admin/documents/uploads/${id}/finish`, { method: 'POST', auth: true, body: {} });
+  },
+  /** Lấy nội dung một giấy tờ; tệp lớn thì lấy từng phần rồi ghép. */
+  documentFileBlob: async (row, onProgress) => {
+    const chunks = [];
+    for (let i = 0; i < (row.parts || 1); i += 1) {
+      onProgress?.(i / (row.parts || 1));
+      const res = await fetch(row.parts ? `${BASE}/api/admin/documents/files/${row.id}/parts/${i}` : documentFileUrl(row.id), { credentials: 'include', headers: { 'X-Session-Mode': 'cookie' } }).catch(() => null);
+      if (!res?.ok) throw new Error((await res?.json().catch(() => ({})))?.message || 'Chưa lấy được tệp. Vui lòng kiểm tra mạng rồi thử lại.');
+      chunks.push(await res.blob());
+    }
+    return new Blob(chunks, { type: row.mime });
+  },
+  documentFileSave: async (row, onProgress) => saveBlob(await api.documentFileBlob(row, onProgress), row.file_name || row.title),
   documentFileUpdate: (id, body) => request(`/admin/documents/files/${id}`, { method: 'PUT', auth: true, body }),
   documentFileDelete: (id) => request(`/admin/documents/files/${id}`, { method: 'DELETE', auth: true }),
   /** Bảng tin (13/12/2026). */

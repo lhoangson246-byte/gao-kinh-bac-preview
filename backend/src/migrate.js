@@ -1693,5 +1693,33 @@ if (!db.prepare('SELECT 1 FROM app_migrations WHERE name = ?').get(deleteTestOrd
     db.prepare('INSERT OR IGNORE INTO doc_templates (builtin_key, name, layout) VALUES (?, ?, ?)').run(key, item.name, item.layout);
   }
 
+  // Giấy tờ tới 50 MB (16/12/2026): tệp lớn cắt thành từng phần, vì hàm trên Vercel chỉ nhận / trả khoảng 4,5 MB mỗi lượt.
+  //  - doc_files.parts: số phần (0 = cả tệp nằm trong cột bytes).
+  //  - doc_uploads: lượt tải đang dở; xong thì thành một dòng doc_files cùng mã, quá một ngày thì dọn.
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS doc_file_parts (
+      file_id TEXT NOT NULL,
+      idx     INTEGER NOT NULL,
+      size    INTEGER NOT NULL,
+      sha256  TEXT NOT NULL,
+      bytes   BLOB NOT NULL,
+      PRIMARY KEY (file_id, idx)
+    );
+    CREATE TABLE IF NOT EXISTS doc_uploads (
+      id         TEXT PRIMARY KEY,
+      title      TEXT NOT NULL,
+      category   TEXT NOT NULL,
+      note       TEXT NOT NULL DEFAULT '',
+      file_name  TEXT NOT NULL,
+      size       INTEGER NOT NULL,
+      parts      INTEGER NOT NULL,
+      user_id    INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      created_at TEXT NOT NULL DEFAULT (datetime('now'))
+    );
+  `);
+  if (!db.prepare('PRAGMA table_info(doc_files)').all().some((c) => c.name === 'parts')) {
+    db.exec('ALTER TABLE doc_files ADD COLUMN parts INTEGER NOT NULL DEFAULT 0');
+  }
+
   db.prepare('INSERT OR IGNORE INTO app_migrations (name) VALUES (?)').run(SCHEMA_VERSION);
 }

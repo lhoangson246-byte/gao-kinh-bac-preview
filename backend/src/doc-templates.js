@@ -163,29 +163,42 @@ function readRuns(list) {
   return runs;
 }
 const pick = (value, allowed, fallback) => (allowed.includes(value) ? value : fallback);
+export const MAX_BLOCKS = 600;
+export const MAX_TABLE_ROWS = 300;
+export const MAX_TABLE_COLS = 15;
+const size = (value, min, max) => (Number.isInteger(value) && value >= min && value <= max ? { fs: value } : {});
+/** Ô bảng: chữ trơn giữ dạng chuỗi; có định dạng hoặc căn lề riêng thì { r, a }. Công thức là chữ bắt đầu bằng "=" (tính ở trình duyệt). */
+function readCell(raw) {
+  if (typeof raw === 'string' || !raw) return clean(raw, 1000);
+  const runs = readRuns(raw.r).filter((run) => !run.f).map((run) => ({ ...run, s: run.s.slice(0, 1000) })).slice(0, 60);
+  const align = ['l', 'c', 'r'].includes(raw.a) ? { a: raw.a } : {};
+  if (!align.a && runs.every((run) => !run.b && !run.i && !run.u)) return runs.map((run) => run.s).join('').slice(0, 1000);
+  return { r: runs, ...align };
+}
 const percent = (value, fallback) => (Number.isFinite(Number(value)) ? Math.min(100, Math.max(4, Math.round(Number(value)))) : fallback);
 
 function readBlock(raw) {
   if (raw?.k === 'break') return { k: 'break' };
   if (raw?.k === 'sign') return { k: 'sign', left: oneLine(raw.left, 120), right: oneLine(raw.right, 120), left_name: oneLine(raw.left_name, 120), right_name: oneLine(raw.right_name, 120) };
   if (raw?.k === 'table') {
-    const head = (Array.isArray(raw.head) ? raw.head : []).slice(0, 8).map((cell) => clean(cell, 200));
+    const head = (Array.isArray(raw.head) ? raw.head : []).slice(0, MAX_TABLE_COLS).map(readCell);
     if (!head.length) return null;
     const even = Math.round(100 / head.length);
     return {
       k: 'table', width: percent(raw.width, 100), head,
       w: head.map((_, i) => percent(raw.w?.[i], even)), a: head.map((_, i) => pick(raw.a?.[i], ['l', 'c', 'r'], 'l')),
-      rows: (Array.isArray(raw.rows) ? raw.rows : []).slice(0, 100).map((row) => head.map((_, i) => clean(row?.[i], 1000))),
+      rows: (Array.isArray(raw.rows) ? raw.rows : []).slice(0, MAX_TABLE_ROWS).map((row) => head.map((_, i) => readCell(row?.[i]))),
+      ...size(raw.fs, 6, 36), ...(raw.nb === true ? { nb: true } : {}), ...(raw.nh === true ? { nh: true } : {}),
     };
   }
   if (raw?.k !== 'text') return null;
-  return { k: 'text', a: pick(raw.a, ['l', 'c', 'r', 'j'], 'j'), d: pick(raw.d, [0, 1, 2], 0), z: pick(raw.z, ['s', 'n', 'l'], 'n'), runs: readRuns(raw.runs) };
+  return { k: 'text', a: pick(raw.a, ['l', 'c', 'r', 'j'], 'j'), d: pick(raw.d, [0, 1, 2], 0), z: pick(raw.z, ['s', 'n', 'l'], 'n'), ...size(raw.fs, 8, 36), runs: readRuns(raw.runs) };
 }
 
 function readPaper(raw) {
   const fields = {};
   for (const key of PAPER_FIELDS) { const value = oneLine(raw?.fields?.[key], 300); if (value) fields[key] = value; }
-  const blocks = (Array.isArray(raw?.blocks) ? raw.blocks : []).slice(0, 300).map(readBlock).filter(Boolean);
+  const blocks = (Array.isArray(raw?.blocks) ? raw.blocks : []).slice(0, MAX_BLOCKS).map(readBlock).filter(Boolean);
   if (!blocks.length) throw new HttpError(400, 'Văn bản đang trống.');
   return { fields, blocks };
 }

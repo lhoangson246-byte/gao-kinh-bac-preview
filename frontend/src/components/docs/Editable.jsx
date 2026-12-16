@@ -1,15 +1,18 @@
 import { useLayoutEffect, useRef } from 'react';
 import { parseQty } from '../InventoryForms.jsx';
+import { mergeRuns, readClipboard } from './docImport.js';
+import { calculate } from './formula.js';
+
+export { mergeRuns };
 
 /*
  * Ô sửa chữ ngay trên tờ giấy (14/12/2026). Nội dung luôn đi qua textContent / createElement, không bao giờ ghép HTML:
- * dán từ Word hay trang khác chỉ lấy phần chữ.
+ * dán từ Word hay trang khác chỉ lấy phần chữ và đậm / nghiêng / gạch chân, căn lề, bảng (docImport.js).
  */
 
-const insertPlain = (event, oneLine) => {
+const insertPlain = (event) => {
   event.preventDefault();
-  const text = event.clipboardData.getData('text/plain').replace(/\r\n?/g, '\n');
-  document.execCommand('insertText', false, oneLine ? text.replace(/\s+/g, ' ').trim() : text);
+  document.execCommand('insertText', false, event.clipboardData.getData('text/plain').replace(/\s+/g, ' ').trim());
 };
 const isFormatKey = (event) => (event.ctrlKey || event.metaKey) && ['b', 'i', 'u'].includes(event.key.toLowerCase());
 
@@ -25,7 +28,7 @@ export function EditText({ value = '', onChange, label, placeholder = '', blank 
     <span ref={ref} className={`doc-edit ${className}`} contentEditable suppressContentEditableWarning role="textbox" aria-label={label} title={label}
           data-placeholder={placeholder} spellCheck={false} onFocus={onFocus}
           onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); e.currentTarget.blur(); } else if (isFormatKey(e)) e.preventDefault(); }}
-          onPaste={(e) => insertPlain(e, true)} onDrop={(e) => e.preventDefault()}
+          onPaste={(e) => insertPlain(e)} onDrop={(e) => e.preventDefault()}
           onInput={(e) => {
             const text = e.currentTarget.textContent.replace(/ /g, ' ');
             if (!text) e.currentTarget.replaceChildren();   // trình duyệt để lại <br> thì dòng gợi ý không hiện
@@ -37,7 +40,8 @@ export function EditText({ value = '', onChange, label, placeholder = '', blank 
 /** Số kiểu Việt Nam: 13872 → "13.872", 12.5 → "12,5". */
 export const docNumber = (n) => (n ? Number(n).toLocaleString('vi-VN', { maximumFractionDigits: 3 }) : '');
 
-/** Ô số: gõ 13.872 hoặc 13872 đều được; rời ô thì tự thêm dấu chấm. */
+/** Ô số: gõ 13.872 hoặc 13872 đều được, hoặc phép tính như "=25*12"; rời ô thì tự thêm dấu chấm. */
+const readNumber = (text) => (text.trim().startsWith('=') ? calculate(text) : parseQty(text));
 export function EditNumber({ value, onChange, label, readOnly = false }) {
   const ref = useRef(null);
   useLayoutEffect(() => {
@@ -48,27 +52,13 @@ export function EditNumber({ value, onChange, label, readOnly = false }) {
   return (
     <span ref={ref} className="doc-edit num" contentEditable suppressContentEditableWarning role="textbox" inputMode="decimal" aria-label={label} title={label} data-placeholder="0"
           onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); e.currentTarget.blur(); } else if (isFormatKey(e)) e.preventDefault(); }}
-          onPaste={(e) => insertPlain(e, true)} onDrop={(e) => e.preventDefault()}
-          onInput={(e) => onChange(parseQty(e.currentTarget.textContent))}
-          onBlur={(e) => { e.currentTarget.textContent = docNumber(parseQty(e.currentTarget.textContent)); }} />
+          onPaste={(e) => insertPlain(e)} onDrop={(e) => e.preventDefault()}
+          onInput={(e) => onChange(readNumber(e.currentTarget.textContent))}
+          onBlur={(e) => { e.currentTarget.textContent = docNumber(readNumber(e.currentTarget.textContent)); }} />
   );
 }
 
 /* ---------- Chữ có đậm / nghiêng / gạch chân ---------- */
-const sameMarks = (a, b) => !!a.b === !!b.b && !!a.i === !!b.i && !!a.u === !!b.u;
-export function mergeRuns(runs) {
-  const out = [];
-  for (const run of runs) {
-    const last = out[out.length - 1];
-    if (run.f) out.push(run);
-    else if (run.s) {
-      if (last && !last.f && sameMarks(last, run)) out[out.length - 1] = { ...last, s: last.s + run.s };
-      else out.push(run);
-    }
-  }
-  return out;
-}
-
 /** Cây DOM trong ô → danh sách đoạn chữ. Chỉ đọc chữ và ba kiểu định dạng, bỏ qua mọi thứ khác. */
 function readRuns(root) {
   const runs = [];
@@ -86,14 +76,13 @@ function readRuns(root) {
   return merged.length === 1 && merged[0].s === '\n' ? [] : merged;
 }
 
-function writeRuns(root, runs) {
-  root.replaceChildren(...runs.map((run) => {
+const runNodes = (runs) => runs.map((run) => {
     let node = document.createDocumentFragment();
     run.s.split('\n').forEach((line, i) => { if (i) node.appendChild(document.createElement('br')); if (line) node.appendChild(document.createTextNode(line)); });
     for (const tag of ['u', 'i', 'b']) if (run[tag]) { const wrap = document.createElement(tag); wrap.appendChild(node); node = wrap; }
     return node;
-  }));
-}
+  });
+const writeRuns = (root, runs) => root.replaceChildren(...runNodes(runs));
 
 export function RunsView({ runs }) {
   return runs.map((run, i) => {
@@ -108,8 +97,9 @@ export function RunsView({ runs }) {
 /**
  * Đoạn chữ sửa được, giữ đậm / nghiêng / gạch chân (Ctrl+B, Ctrl+I, Ctrl+U hoặc nút trên thanh công cụ).
  * Enter: tách thành đoạn mới (onSplit(trước, sau)); Shift+Enter: xuống dòng trong đoạn; Backspace ở đoạn trống: onRemove.
+ * Dán một đoạn thì chèn tại con trỏ; dán nhiều đoạn hoặc bảng thì gọi onBlocks(trước, các khối, sau), không có thì ghép thành chữ.
  */
-export function RichText({ runs, onChange, onSplit, onRemove, onFocus, label = 'Đoạn văn bản', placeholder = '' }) {
+export function RichText({ runs, onChange, onSplit, onRemove, onBlocks, onTable, onEnter, lines = false, onFocus, onBlur, label = 'Đoạn văn bản', placeholder = '' }) {
   const ref = useRef(null);
   const last = useRef(null);
   useLayoutEffect(() => {
@@ -123,22 +113,60 @@ export function RichText({ runs, onChange, onSplit, onRemove, onFocus, label = '
     last.current = next;
     onChange(next);
   };
+  /** Cắt nội dung tại con trỏ (bỏ phần đang bôi đen) → [trước, sau]. */
+  const cutAtCaret = () => {
+    const range = caretRange();
+    if (!range) return null;
+    range.deleteContents();
+    const tail = document.createRange();
+    tail.selectNodeContents(ref.current);
+    tail.setStart(range.endContainer, range.endOffset);
+    const after = readRuns(tail.extractContents());
+    const before = readRuns(ref.current);
+    last.current = null;
+    return [before, after];
+  };
+  const caretRange = () => {
+    const selection = window.getSelection();
+    const range = selection.rangeCount ? selection.getRangeAt(0) : null;
+    return range && ref.current.contains(range.commonAncestorContainer) ? range : null;
+  };
+  const onPaste = (e) => {
+    e.preventDefault();
+    const { blocks, notes } = readClipboard({ html: e.clipboardData.getData('text/html'), text: e.clipboardData.getData('text/plain') });
+    if (!blocks.length) return;
+    const table = onTable && blocks.find((block) => block.k === 'table');
+    if (table) { onTable(table); return; }
+    const inline = blocks.length === 1 && blocks[0].k === 'text' && (ref.current.textContent || !onBlocks);
+    if (onBlocks && !inline) {
+      const keep = readRuns(ref.current);
+      const parts = cutAtCaret();
+      if (parts && onBlocks(parts[0], blocks, parts[1], notes) === false) writeRuns(ref.current, keep);
+      return;
+    }
+    const range = caretRange();
+    if (!range) return;
+    const pasted = blocks.flatMap((block, i) => {
+      const list = block.k === 'text' ? block.runs.filter((run) => run.s)
+        : block.k === 'table' ? [{ s: [block.head, ...block.rows].map((row) => row.map((cell) => (typeof cell === 'string' ? cell : cell.r.map((run) => run.s).join(''))).join('  ')).join('\n') }] : [];
+      return i ? [{ s: '\n' }, ...list] : list;
+    });
+    range.deleteContents();
+    const nodes = runNodes(pasted).flatMap((node) => (node.nodeType === Node.DOCUMENT_FRAGMENT_NODE ? [...node.childNodes] : [node]));
+    const fragment = document.createDocumentFragment();
+    fragment.append(...nodes);
+    range.insertNode(fragment);
+    range.collapse(false);
+    emit();
+  };
   const onKeyDown = (e) => {
     if (e.key === 'Enter') {
       e.preventDefault();
       if (e.shiftKey) { document.execCommand('insertLineBreak'); return; }
-      if (!onSplit) return;
-      const selection = window.getSelection();
-      if (!selection.rangeCount) return;
-      const range = selection.getRangeAt(0);
-      range.deleteContents();
-      const tail = document.createRange();
-      tail.selectNodeContents(ref.current);
-      tail.setStart(range.endContainer, range.endOffset);
-      const after = readRuns(tail.extractContents());
-      const before = readRuns(ref.current);
-      last.current = null;
-      onSplit(before, after);
+      if (onEnter?.()) return;
+      if (!onSplit) { if (lines) document.execCommand('insertLineBreak'); return; }
+      const parts = cutAtCaret();
+      if (parts) onSplit(...parts);
     } else if (e.key === 'Backspace' && onRemove && !ref.current.textContent) {
       e.preventDefault();
       onRemove();
@@ -146,7 +174,7 @@ export function RichText({ runs, onChange, onSplit, onRemove, onFocus, label = '
   };
   return (
     <span ref={ref} className="doc-edit rich" contentEditable suppressContentEditableWarning role="textbox" aria-multiline="true" aria-label={label} data-placeholder={placeholder}
-          spellCheck={false} onFocus={onFocus} onKeyDown={onKeyDown} onPaste={(e) => insertPlain(e, false)} onDrop={(e) => e.preventDefault()} onInput={emit} />
+          spellCheck={false} onFocus={onFocus} onBlur={onBlur} onKeyDown={onKeyDown} onPaste={onPaste} onDrop={(e) => e.preventDefault()} onInput={emit} />
   );
 }
 

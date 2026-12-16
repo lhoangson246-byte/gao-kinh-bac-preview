@@ -92,6 +92,8 @@ app.post('/api/orders/:id/transfer-proof', rateLimit({ ...limiterOptions, window
 app.use('/api/auth/password', authLimiter);
 // Ảnh gửi lên dưới dạng nhị phân, gắn trước express.json để bộ đọc JSON không nuốt mất.
 app.use('/api', imageRoutes);
+// Văn bản dài ở mục Giấy tờ (hợp đồng, bảng nhập từ Word / Excel) lớn hơn mức chung.
+app.use('/api/admin/documents', express.json({ limit: '1mb' }));
 app.use(express.json({ limit: '100kb' }));
 // Keep one account protected even when attempts arrive from different IPs.
 const accountLimiter = rateLimit({

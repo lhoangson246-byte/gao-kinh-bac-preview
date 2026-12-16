@@ -2153,6 +2153,15 @@ Bảng chấm công mở lúc 16h00 thay cho 17h00, vẫn đóng lúc 24h00 cùn
 - Khách chưa có đơn hiện trong Quản trị → Khách hàng → "Khách hàng đã lưu", ghi "Chưa đặt đơn nào".
 - Kiểm tra: `npm run test:profiles` (29 mục).
 
+## Giấy tờ: thanh công cụ soạn thảo, công thức, tệp Word / Excel (16/12/2026)
+
+- **Thanh công cụ** (`PaperSheet.jsx`): hoàn tác / làm lại, cắt / chép / dán / chọn hết, cỡ chữ, "Sửa format", "Xoá format". Không bôi đen chữ thì cắt / chép cả đoạn; giữ Shift rồi bấm để chọn nhiều đoạn. Dán từ Word, Excel giữ đậm / nghiêng / gạch chân, căn lề, cỡ chữ và bảng (`docImport.js`), không bao giờ đưa HTML dán vào vào trang.
+- **Sửa format** (`autoFormat.js`): tách từng dòng thành đoạn, quốc hiệu và tên văn bản ra giữa, đề mục in đậm, nội dung căn đều. Chỉ đổi cách trình bày, không đổi chữ.
+- **Công thức trong bảng** (`formula.js`): `=D2*E2`, `=SUM(F2:F6)`, AVERAGE, MIN, MAX, COUNT, PRODUCT, ROUND, ABS, BANGCHU (đọc số tiền bằng chữ), `%`, `^`. Bộ đọc công thức tự viết, không dùng eval. Dòng tiêu đề là dòng 1. Ô số trên phiếu xuất kho nhận phép tính kiểu `=25*4`.
+- **Tệp Word / Excel** dưới 50 MB: lưu ở "Giấy tờ đã tải lên", hoặc lấy nội dung thành biểu mẫu sửa được. Vercel giới hạn khoảng 4,5 MB mỗi lần gửi nên tệp lớn chia phần 3 MB (`doc_uploads`, `doc_file_parts`); tổng dung lượng tối đa 2 GB. Server kiểm tra ruột tệp, không tin đuôi tệp; tệp Office luôn tải về chứ không mở trong trang.
+- **Giới hạn:** `.doc` / `.xls` đời cũ chỉ lưu và tải về. Không lấy hình và khung chữ trong Word. Công thức Excel lấy vào là kết quả, không phải công thức. Ô gộp được tách ra.
+- Schema `2026-12-16-v1`. Kiểm thử: `npm run test:documents`.
+
 ## Tự kiểm tra an toàn
 
 Có hai nhóm việc: nhóm máy kiểm tra hộ được, và nhóm chỉ chủ cửa hàng kiểm tra được.

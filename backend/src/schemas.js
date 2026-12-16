@@ -455,16 +455,19 @@ add('news-admin', 'PUT', /^\/landing\/?$/, obj({
 // Giấy tờ nội bộ (14/12/2026): khung dữ liệu ở đây, làm sạch từng ô trong doc-templates.js. Tải tệp lên (POST /files) gửi
 // thẳng nội dung tệp nên kiểm tra riêng trong routes/documents.js.
 const docRun = obj({ s: z.string().max(6000).optional(), f: z.string().max(20).optional(), b: z.boolean().optional(), i: z.boolean().optional(), u: z.boolean().optional() });
-const docCell = z.string().max(1000);
+const docLine = z.string().max(1000);
+// Ô bảng: chữ thường, hoặc { r: đoạn chữ có định dạng, a: căn lề riêng của ô }.
+const docCell = z.union([docLine, obj({ r: z.array(docRun).max(60), a: z.string().max(1).optional() })]);
 const docBlock = z.union([
-  obj({ k: z.literal('text'), a: z.string().max(1), d: integer(0, 2), z: z.string().max(1), runs: z.array(docRun).max(200) }),
-  obj({ k: z.literal('table'), width: z.number(), w: z.array(z.number()).max(8), a: z.array(z.string().max(1)).max(8), head: z.array(docCell).min(1).max(8), rows: z.array(z.array(docCell).max(8)).max(100) }),
-  obj({ k: z.literal('sign'), left: docCell, right: docCell, left_name: docCell, right_name: docCell }),
+  obj({ k: z.literal('text'), a: z.string().max(1), d: integer(0, 2), z: z.string().max(1), fs: integer(8, 36).optional(), runs: z.array(docRun).max(200) }),
+  obj({ k: z.literal('table'), width: z.number(), w: z.array(z.number()).max(15), a: z.array(z.string().max(1)).max(15), head: z.array(docCell).min(1).max(15), rows: z.array(z.array(docCell).max(15)).max(300),
+    fs: integer(6, 36).optional(), nb: z.boolean().optional(), nh: z.boolean().optional() }),
+  obj({ k: z.literal('sign'), left: docLine, right: docLine, left_name: docLine, right_name: docLine }),
   obj({ k: z.literal('break') }),
 ]);
 const docText = z.string().max(400);
 const docData = z.union([
-  obj({ fields: z.record(z.string().max(30), docText), blocks: z.array(docBlock).min(1).max(300) }),
+  obj({ fields: z.record(z.string().max(30), docText), blocks: z.array(docBlock).min(1).max(600) }),
   obj({
     labels: z.record(z.string().max(30), docText), company: docText, company_address: docText, tax_code: docText, receiver: docText, receiver_address: docText,
     invoice_no: docText, invoice_date: docText, warehouse: docText, warehouse_address: docText, attached: docText, sign_left: docText, sign_right: docText,
@@ -476,11 +479,15 @@ const docTemplate = /^\/templates\/[^/]+\/?$/;
 const docForm = /^\/forms\/[^/]+\/?$/;
 add('documents', 'GET', /^\/files\/?$/);
 add('documents', 'GET', /^\/files\/[^/]+\/content\/?$/);
+add('documents', 'GET', /^\/files\/[^/]+\/parts\/\d{1,2}\/?$/);
+add('documents', 'POST', /^\/uploads\/?$/, obj({ title: text(200), category: text(20), note: optionalText(500), file_name: text(200), size: integer(1, 50 * 1024 * 1024) }));
+add('documents', 'POST', /^\/uploads\/[^/]+\/finish\/?$/);
+add('documents', 'DELETE', /^\/uploads\/[^/]+\/?$/);
 add('documents', 'PUT', docFile, obj({ title: text(200), category: text(20), note: optionalText(500) }));
 add('documents', 'DELETE', docFile);
 add('documents', 'GET', /^\/templates\/?$/);
 add('documents', 'GET', docTemplate);
-add('documents', 'POST', /^\/templates\/?$/, obj({ name: text(120), from: id.nullable().optional() }));
+add('documents', 'POST', /^\/templates\/?$/, obj({ name: text(120), from: id.nullable().optional(), data: docData.optional() }));
 add('documents', 'PUT', docTemplate, obj({ name: text(120), data: docData }));
 add('documents', 'DELETE', docTemplate);
 add('documents', 'GET', /^\/forms\/?$/, empty, obj({ ...page, q: text(120).optional(), template: id.optional() }));

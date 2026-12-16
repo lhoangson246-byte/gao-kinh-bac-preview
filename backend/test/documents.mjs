@@ -2,6 +2,7 @@
 // Cách chạy: node test/documents.mjs — tự dựng máy chủ và cơ sở dữ liệu riêng.
 import { fixture } from './fixture.mjs';
 import { moneyInWords } from '../../frontend/src/moneyWords.js';
+import { calculate, cellText, cellValue, numberIn, shiftFormulas } from '../../frontend/src/components/docs/formula.js';
 
 const results = [];
 const check = (name, ok, extra = '') => results.push(`${ok ? 'PASS' : 'FAIL'}  ${name}${!ok && extra ? `  — ${extra}` : ''}`);
@@ -16,6 +17,21 @@ for (const [value, expected] of [
   [1005000, 'Một triệu, không trăm linh năm nghìn đồng chẵn.'], [2000000000, 'Hai tỷ đồng chẵn.'],
   [1250300001, 'Một tỷ, hai trăm năm mươi triệu, ba trăm nghìn, không trăm linh một đồng chẵn.'],
 ]) check(`Đọc số ${value}`, moneyInWords(value) === expected, moneyInWords(value));
+
+// Công thức trong bảng (16/12/2026).
+const sheet = { head: ['Hàng', 'SL', 'Giá', 'Tiền'], rows: [['A', '25', '13.872', '=B2*C2'], ['B', '12,5', '20.000', '=B3*C3'], ['', '', 'Cộng', '=SUM(D2:D3)'], ['', '', '8%', '=ROUND(D4*C5;-3)']] };
+const at = (text) => cellValue({ ...sheet, rows: [...sheet.rows, [text, '', '', '']] }, 5, 0);
+check('Nhân, cộng cột, làm tròn, phần trăm', cellValue(sheet, 1, 3) === '346.800' && cellValue(sheet, 2, 3) === '250.000' && cellValue(sheet, 3, 3) === '596.800' && cellValue(sheet, 4, 3) === '48.000', cellValue(sheet, 4, 3));
+for (const [text, expected] of [
+  ['=(2+3)*4-6/2', '17'], ['=2,5*4', '10'], ['=1.000+1', '1.001'], ['=1.5*2', '3'], ['=100*8%', '8'], ['=-2^2', '-4'], ['=AVERAGE(B2:B3)', '18,75'], ['=MAX(B2;B3)', '25'], ['=MIN(B2,B3)', '12,5'],
+  ['=count(a2:d3)', '6'], ['=b2 x c2', '346.800'], ['=BANGCHU(D4)', 'Năm trăm chín mươi sáu nghìn, tám trăm đồng chẵn.'], ['=B9', '#LỖI'], ['=1/0', '#LỖI'], ['=A2*2', '#LỖI'], ['=A6', '#LỖI'], ['=alert(1)', '#LỖI'],
+  ['=constructor(1)', '#LỖI'], ['=B2*', '#LỖI'], ['=SUM(B2:B3', '#LỖI'], ['không phải', 'không phải'],
+]) check(`Công thức ${text}`, at(text) === expected, at(text));
+check('Đọc số trong ô', numberIn('25 kg') === 25 && numberIn('150.000 đ') === 150000 && numberIn('-3') === -3 && numberIn('8%') === 0.08 && numberIn('') === null && numberIn('Gạo 25') === null && numberIn('12/2026') === null);
+const move = (text, ...args) => cellText(shiftFormulas(text, ...args));
+check('Thêm dòng ngay dưới vùng cộng thì vùng kéo dài theo', move('=SUM(D2:D3)', 'row', 3, 1) === '=SUM(D2:D4)' && move('=SUM(D2:D3)', 'row', 1, 1) === '=SUM(D3:D4)' && move('=B2*C2', 'row', 3, 1) === '=B2*C2');
+check('Xoá dòng, thêm / xoá cột: tên ô đổi theo', move('=SUM(D2:D4)', 'row', 3, -1) === '=SUM(D2:D3)' && move('=B2*C2', 'col', 1, 1) === '=C2*D2' && move('=B2*C2', 'col', 0, -1) === '=A2*B2' && move('=B2*C2', 'col', 1, -1) === '=#REF*B2');
+check('Phép tính trong ô số trên phiếu', calculate('=25*12') === 300 && calculate('=1.250+0,5') === 1250.5 && calculate('=B2') === 0 && calculate('=5-9') === 0);
 
 const app = await fixture();
 const { call } = app;
@@ -138,6 +154,63 @@ try {
   check('Sửa tên, nhóm', (await call(`${D}/files/${up.data.file.id}`, { method: 'PUT', token: owner, body: { title: 'Tên mới', category: 'khac', note: '' } })).data.file?.title === 'Tên mới');
   check('Kế toán không sửa / xoá tệp (403)', (await call(`${D}/files/${up.data.file.id}`, { method: 'PUT', token: accountant, body: { title: 'x', category: 'khac' } })).status === 403
     && (await call(`${D}/files/${up.data.file.id}`, { method: 'DELETE', token: accountant })).status === 403);
+  /* ---------- Word, Excel, tệp tới 50 MB (16/12/2026) ---------- */
+  const zipLike = (inner, size = 400) => { const buf = Buffer.alloc(size, 7); buf.writeUInt32LE(0x04034b50, 0); buf.write(inner, size - 120, 'latin1'); return buf; };
+  const raw = (path, { method = 'POST', token, body, headers = {} }) => fetch(`${app.base}/api${D}${path}`, { method, body, headers: { Authorization: `Bearer ${token}`, 'X-CSRF-Protection': '1', 'Content-Type': 'application/octet-stream', ...headers } })
+    .then(async (res) => ({ status: res.status, data: await res.json().catch(() => ({})) }));
+  const send = (buf, name, token = owner) => raw('/files', { token, body: buf, headers: { 'X-Document-Meta': encodeURIComponent(JSON.stringify({ title: name, category: 'khac', file_name: name })) } });
+  const word = await send(zipLike('word/document.xml'), 'Công bố.docx');
+  const excel = await send(zipLike('xl/workbook.xml'), 'Bảng giá.xlsx');
+  const oldWord = await send(Buffer.concat([Buffer.from('d0cf11e0a1b11ae1', 'hex'), Buffer.alloc(300)]), 'Mẫu cũ.doc');
+  check('Nhận tệp Word, Excel, Word đời cũ', [word, excel, oldWord].every((x) => x.status === 201) && /wordprocessing/.test(word.data.file.mime) && /spreadsheet/.test(excel.data.file.mime) && oldWord.data.file.mime === 'application/msword', short([word, excel, oldWord]));
+  check('Tệp nén khác, tệp chạy đổi đuôi: từ chối', (await send(zipLike('evil/run.js'), 'x.docx')).status === 400 && (await send(Buffer.concat([Buffer.from('MZ'), Buffer.alloc(300)]), 'x.docx')).status === 400
+    && (await send(Buffer.concat([Buffer.from('d0cf11e0a1b11ae1', 'hex'), Buffer.alloc(301)]), 'x.msi')).status === 400);
+  const wordFile = await fetch(`${app.base}/api${D}/files/${word.data.file.id}/content`, { headers: { Authorization: `Bearer ${accountant}` } });
+  check('Word lưu về máy (attachment), không chạy trong trang', wordFile.status === 200 && wordFile.headers.get('content-disposition').startsWith('attachment;') && wordFile.headers.get('x-content-type-options') === 'nosniff');
+
+  const PART = 3 * 1024 * 1024;
+  const big = zipLike('word/document.xml', PART * 2 + 50);   // danh sách tên nằm vắt giữa hai phần cuối
+  big[PART + 5] = 99;
+  const openUpload = (size, token = owner, name = 'Hồ sơ lớn.docx') => call(`${D}/uploads`, { method: 'POST', token, body: { title: 'Hồ sơ lớn', category: 'khac', file_name: name, size } });
+  const part = (id, i, buf, token = owner) => raw(`/uploads/${id}/parts/${i}`, { method: 'PUT', token, body: buf });
+  const finish = (id, token = owner) => call(`${D}/uploads/${id}/finish`, { method: 'POST', token, body: {} });
+  const u = (await openUpload(big.length)).data;
+  check('Tệp lớn: chia 3 phần', u.parts === 3 && u.part_bytes === PART, short(u));
+  check('Phần sai cỡ / sai số thứ tự bị từ chối', (await part(u.id, 0, big.subarray(0, 100))).status === 400 && (await part(u.id, 3, big.subarray(0, PART))).status === 400);
+  await part(u.id, 0, big.subarray(0, PART));
+  check('Chưa gửi đủ thì chưa lưu', (await finish(u.id)).status === 400 && !(await call(`${D}/files`, { token: owner })).data.files.some((f) => f.id === u.id));
+  await part(u.id, 1, big.subarray(PART, PART * 2)); await part(u.id, 1, big.subarray(PART, PART * 2));   // gửi lại phần bị lỗi mạng
+  await part(u.id, 2, big.subarray(PART * 2));
+  const done = await finish(u.id);
+  check('Gửi đủ thì lưu', done.status === 201 && done.data.file.parts === 3 && done.data.file.size === big.length && /wordprocessing/.test(done.data.file.mime), short(done));
+  const getPart = (i, token = accountant) => fetch(`${app.base}/api${D}/files/${u.id}/parts/${i}`, { headers: { Authorization: `Bearer ${token}` } });
+  const joined = Buffer.concat(await Promise.all([0, 1, 2].map(async (i) => Buffer.from(await (await getPart(i)).arrayBuffer()))));
+  check('Lấy về ghép lại đúng từng byte', joined.equals(big));
+  check('Người ngoài không lấy được từng phần', (await getPart(0, sales)).status === 403 && (await getPart(0, customer)).status === 403 && (await getPart(9)).status === 404);
+  const again = (await openUpload(big.length)).data;
+  for (let i = 0; i < 3; i += 1) await part(again.id, i, big.subarray(i * PART, (i + 1) * PART));
+  check('Tải lại đúng tệp cũ: báo đã có', (await finish(again.id)).status === 409 && (await finish(again.id)).status === 404);
+  check('Quá 50 MB, sai đuôi, kế toán tải lên: từ chối', (await openUpload(50 * 1024 * 1024 + 1)).status === 400 && (await openUpload(1000, owner, 'a.exe')).status === 400 && (await openUpload(1000, accountant)).status === 403
+    && (await part(again.id, 0, big.subarray(0, PART), accountant)).status === 403);
+  const fake = (await openUpload(500)).data;
+  await part(fake.id, 0, Buffer.alloc(500, 1));
+  check('Tệp lớn giả đuôi .docx: từ chối và dọn', (await finish(fake.id)).status === 400 && (await finish(fake.id)).status === 404);
+  check('Xoá tệp lớn: mất cả các phần', (await call(`${D}/files/${u.id}`, { method: 'DELETE', token: owner })).status === 200 && (await getPart(0, owner)).status === 404);
+
+  /* ---------- Mẫu lấy từ tệp, ô bảng có định dạng ---------- */
+  const imported = { fields: {}, blocks: [
+    { k: 'text', a: 'c', d: 0, z: 'n', fs: 15, runs: [{ s: 'BẢN TỰ CÔNG BỐ', b: true }] },
+    { k: 'table', width: 100, w: [50, 50], a: ['l', 'r'], fs: 11, nb: true, nh: true, head: [{ r: [{ s: 'Đậm', b: true }], a: 'c' }, 'x'], rows: [['25', '=A2*2'], [{ r: [{ s: 'thường' }] }, '']] },
+    ...Array.from({ length: 500 }, (_, i) => ({ k: 'text', a: 'j', d: 1, z: 'n', runs: [{ s: `Đoạn ${i} — nội dung văn bản dài để vượt mức 100 KB của các trang khác. `.repeat(3) }] })),
+  ] };
+  const fromFile = await call(`${D}/templates`, { method: 'POST', token: owner, body: { name: 'Bản tự công bố', data: imported } });
+  const t2 = fromFile.data.data?.blocks[1];
+  check('Tạo mẫu từ nội dung tệp: giữ cỡ chữ, bảng không kẻ, ô đậm, công thức; nhận văn bản dài', fromFile.status === 201 && fromFile.data.data.blocks.length === 502 && fromFile.data.data.blocks[0].fs === 15 && t2.nb === true && t2.nh === true && t2.fs === 11
+    && t2.head[0].r[0].b === true && t2.head[0].a === 'c' && t2.rows[0][1] === '=A2*2' && t2.rows[1][0] === 'thường', short(fromFile.data.data?.blocks.slice(0, 2) || fromFile));
+  check('Cỡ chữ ngoài khoảng, khoá lạ trong ô: từ chối', (await call(`${D}/templates`, { method: 'POST', token: owner, body: { name: 'x', data: { fields: {}, blocks: [{ ...imported.blocks[0], fs: 99 }] } } })).status === 400
+    && (await call(`${D}/templates`, { method: 'POST', token: owner, body: { name: 'x', data: { fields: {}, blocks: [{ ...imported.blocks[1], head: [{ html: '<b>' }, ''] }] } } })).status === 400);
+  await call(`${D}/templates/${fromFile.data.template.id}`, { method: 'DELETE', token: owner });
+
   check('Xoá tệp', (await call(`${D}/files/${up.data.file.id}`, { method: 'DELETE', token: owner })).status === 200 && (await open(owner)).status === 404);
   const log = JSON.stringify((await call('/admin/activity', { token: owner })).data.audit || []);
   check('Nhật ký có ghi phiếu, mẫu, tệp', log.includes('document_form') && log.includes('document_template') && log.includes('document_file'));
