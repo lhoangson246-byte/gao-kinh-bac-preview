@@ -63,6 +63,38 @@ try {
   check('Chưa đăng nhập không xem hồ sơ khách (401)', (await call(`/admin/customer-profiles/lookup?phone=${lan}`)).status === 401);
   check('Khách trên web không có đường nào tra hồ sơ người khác', (await call(`/orders/track`, { method: 'POST', body: { phone: lan } })).data.orders?.every((o) => !('address' in o)));
 
+  /* ---------- Lưu khách không cần tạo đơn (16/12/2026) ---------- */
+  const save = (body, token = sales) => call('/admin/customer-profiles', { method: 'POST', token, body });
+  const orderCount = async () => (await call('/admin/orders?limit=300', { token: owner })).data.counts?.all;
+  const before = await orderCount();
+  const moi = phone('07', 1);
+  const s1 = await save({ phone: `+84${moi.slice(1)}`, full_name: '  Anh   Bình ', address: 'Số 3 đường Nguyễn Du, phường Ninh Xá https://maps.app.goo.gl/NhaAnhBinh' });
+  check('Lưu khách mới: 201, chưa có đơn, tách định vị dán trong ô địa chỉ', s1.status === 201 && s1.data.created && s1.data.profile.phone === moi && s1.data.profile.full_name === 'Anh Bình'
+    && s1.data.profile.address === 'Số 3 đường Nguyễn Du, phường Ninh Xá' && s1.data.profile.location === 'https://maps.app.goo.gl/NhaAnhBinh' && s1.data.profile.order_count === 0 && s1.data.profile.last_order_at === null, short(s1.data));
+  check('Lưu khách không tạo đơn nào', (await orderCount()) === before, String(before));
+  check('Gõ số điện thoại lần sau thì ra khách đã lưu', (await lookup(moi)).data.profile?.full_name === 'Anh Bình');
+  const all0 = (await call('/admin/customer-profiles', { token: owner })).data;
+  check('Khách vừa lưu đứng đầu danh sách khách', all0.profiles[0]?.phone === moi, short(all0.profiles[0]));
+  const dup = await save({ phone: moi, full_name: 'Người Khác' });
+  check('Số đã có: báo 409, không ghi đè', dup.status === 409 && /Anh Bình/.test(dup.data.errors?.phone || '') && (await lookup(moi)).data.profile.full_name === 'Anh Bình', short(dup.data));
+  const up = await save({ phone: moi, full_name: 'Anh Bình Béo', update: true });
+  check('Cập nhật tên: giữ địa chỉ và định vị đã lưu', up.status === 200 && !up.data.created && up.data.profile.full_name === 'Anh Bình Béo' && /Nguyễn Du/.test(up.data.profile.address) && !!up.data.profile.location, short(up.data));
+  const moved = await save({ phone: moi, full_name: 'Anh Bình Béo', address: 'Số 9 đường Lê Lợi', update: true });
+  check('Cập nhật sang địa chỉ khác không kèm định vị: bỏ định vị cũ', moved.data.profile?.address === 'Số 9 đường Lê Lợi' && moved.data.profile.location === null, short(moved.data));
+  const guestPin = phone('07', 2);
+  await call('/orders/guest', { method: 'POST', body: { receiver_name: 'Cô Ghim', phone: guestPin, address: 'Số 1 đường Ngô Gia Tự, phường Suối Hoa', delivery_area: 'bac-ninh', payment_method: 'cod', latitude: 21.19, longitude: 106.07, items: [{ product_id: product.id, quantity: 1 }] } });
+  const pin = (await lookup(guestPin)).data.profile;
+  const kept = (await save({ phone: guestPin, full_name: 'Cô Ghim A', address: pin.address, map_url: pin.location, update: true })).data.profile;
+  check('Sửa khách đã có đơn: giữ toạ độ ghim, số đơn, đơn gần nhất', kept?.lat === 21.19 && kept.lng === 106.07 && kept.order_count === 1 && kept.last_order_code === pin.last_order_code, short(kept));
+  await order({ phone: moi, receiver_name: 'Anh Bình Béo', address: 'Số 9 đường Lê Lợi, phường Ninh Xá' });
+  const first = (await lookup(moi)).data.profile;
+  check('Khách đã lưu đặt đơn đầu: đếm 1 đơn, có ngày đặt đầu tiên', first.order_count === 1 && !!first.first_order_at && !!first.last_order_at, short(first));
+  const bad = await save({ phone: '123', full_name: 'A', map_url: 'https://evil.example/maps' });
+  check('Thông tin sai: báo lỗi từng ô', bad.status === 400 && bad.data.errors?.phone && bad.data.errors.receiver_name && bad.data.errors.map_url, short(bad.data));
+  check('Trường lạ (số đơn, điểm) bị từ chối', (await save({ phone: phone('07', 3), full_name: 'Khách Lạ', order_count: 99 })).status === 400);
+  check('Nhân viên giao hàng không lưu khách được (403), chưa đăng nhập (401)', (await save({ phone: phone('07', 3), full_name: 'Khách Lạ' }, shipper)).status === 403
+    && [401, 403].includes((await save({ phone: phone('07', 3), full_name: 'Khách Lạ' }, null)).status) && (await lookup(phone('07', 3))).data.profile === null);
+
   /* ---------- Lọc ngày ở trang Đơn hàng ---------- */
   db = new Database(path.join(app.directory, 'app.db'));
   db.pragma('busy_timeout = 5000');

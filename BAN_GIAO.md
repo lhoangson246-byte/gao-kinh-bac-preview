@@ -2144,6 +2144,15 @@ Bảng chấm công mở lúc 16h00 thay cho 17h00, vẫn đóng lúc 24h00 cùn
 - **Hoá đơn tại quầy** in theo bố cục phiếu xuất kho (`frontend/src/components/docs/RetailInvoicePrint.jsx`), A5 ngang: mã số thuế, bảng hàng, giảm giá, voucher, số tiền bằng chữ, chỗ ký. Mã số thuế sửa ở CẬP NHẬT → Thông tin trên hoá đơn.
 - Kiểm thử: `node backend/test/documents.mjs` (chạy thêm với `TEST_TURSO=1`).
 
+## Bảng tin lên đầu, lưu khách không cần tạo đơn (16/12/2026)
+
+- **Bảng tin:** mục "Về chúng tôi" trên menu (máy tính và điện thoại) mở thẳng `/bang-tin`. Thứ tự tab: Bảng tin, Giới thiệu & giấy tờ, Khách đánh giá; ba mục này cũng đứng đầu thanh mục của Bảng tin. Link cũ `/ve-chung-toi` và `/ve-chung-toi/danh-gia` vẫn chạy.
+- **Lưu khách mới (không tạo đơn):** nút cạnh "Tạo đơn" trong form tạo đơn. Khách lẻ cần tên và số điện thoại; địa chỉ, định vị không bắt buộc. Khách buôn thì nút mở form thêm khách buôn (cần quyền quản lý khách buôn).
+- Số đã có hồ sơ: nút đổi thành "Cập nhật khách". Máy chủ trả 409 nếu không kèm `update: true`, nên không ghi đè nhầm. Để trống địa chỉ / định vị thì giữ cái đã lưu; đổi địa chỉ mà không có định vị thì bỏ định vị cũ. Số đơn và ngày đặt không đổi.
+- API: `POST /api/admin/customer-profiles` (quyền `orders.create` hoặc `customers.manage`), có ghi Nhật ký. Không thêm bảng hay cột mới.
+- Khách chưa có đơn hiện trong Quản trị → Khách hàng → "Khách hàng đã lưu", ghi "Chưa đặt đơn nào".
+- Kiểm tra: `npm run test:profiles` (29 mục).
+
 ## Tự kiểm tra an toàn
 
 Có hai nhóm việc: nhóm máy kiểm tra hộ được, và nhóm chỉ chủ cửa hàng kiểm tra được.

@@ -400,6 +400,11 @@ add('attendance', 'PUT', /^\/mark\/?$/, obj({
 }));
 add('customer-profiles', 'GET', /^\/lookup\/?$/, empty, obj({ phone: z.string().max(20) }));
 add('customer-profiles', 'GET', /^\/orders\/?$/, empty, obj({ phone: z.string().max(20) }));
+// Lưu khách không cần tạo đơn (16/12/2026); `update` = đồng ý sửa hồ sơ đã có.
+add('customer-profiles', 'POST', /^\/?$/, obj({
+  phone: z.string().max(LIMITS.phone), full_name: z.string().max(LIMITS.name),
+  address: z.string().max(2300).nullable().optional(), map_url: z.string().max(2000).nullable().optional(), update: flag.optional(),
+}));
 add('customer-profiles', 'GET', /^\/?$/, empty, obj({ q: z.string().max(80).optional(), offset: integer(0, 100000).optional() }));
 add('closing', 'GET', /^\/history\/?$/);
 add('closing', 'GET', /^\/export\/?$/, empty, obj({ day: z.string().max(10), location: z.enum(['KH_BS', 'KH_NC', 'ALL']).optional() }));

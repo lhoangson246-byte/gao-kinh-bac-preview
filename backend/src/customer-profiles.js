@@ -34,8 +34,29 @@ export function rememberCustomer({ phone, name, address, mapUrl = null, lat = nu
                  ELSE customer_profiles.lng END,
       address = COALESCE(excluded.address, customer_profiles.address),
       order_count = customer_profiles.order_count + 1,
+      first_order_at = COALESCE(customer_profiles.first_order_at, excluded.first_order_at),
       last_order_at = excluded.last_order_at, last_order_id = excluded.last_order_id, updated_at = excluded.updated_at
   `).run(phone, name || null, realAddress, mapUrl, lat, lng, orderId, hasPin ? 1 : 0, hasPin ? 1 : 0, hasPin ? 1 : 0);
+}
+
+/**
+ * Nhân viên lưu khách khi chưa có đơn (16/12/2026), hoặc sửa hồ sơ đã có. Không đụng số đơn và ngày đặt.
+ * Địa chỉ / định vị để trống thì giữ cái đã lưu; đổi địa chỉ mà không có định vị thì bỏ định vị cũ (như khi có đơn).
+ * Gọi BÊN TRONG transaction.
+ */
+export function saveCustomer({ phone, name, address = null, mapUrl = null }) {
+  const before = db.prepare('SELECT * FROM customer_profiles WHERE phone = ?').get(phone);
+  if (!before) {
+    db.prepare("INSERT INTO customer_profiles (phone, full_name, address, map_url, order_count, updated_at) VALUES (?, ?, ?, ?, 0, datetime('now'))")
+      .run(phone, name, address, mapUrl);
+    return;
+  }
+  const moved = !!address && address !== before.address;
+  // Link gửi lên trùng vị trí khách đã ghim thì giữ nguyên toạ độ ghim.
+  const samePin = mapUrl && mapUrl === (before.map_url || coordsUrl(before.lat, before.lng));
+  const keep = samePin || (!mapUrl && !moved);
+  db.prepare("UPDATE customer_profiles SET full_name = ?, address = ?, map_url = ?, lat = ?, lng = ?, updated_at = datetime('now') WHERE phone = ?")
+    .run(name, address || before.address, keep ? before.map_url : mapUrl, keep ? before.lat : null, keep ? before.lng : null, phone);
 }
 
 /** Hồ sơ đọc ra cho nhân viên: thêm `location` = link mở bản đồ (link dán hoặc toạ độ ghim). */

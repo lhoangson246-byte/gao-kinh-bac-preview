@@ -3,8 +3,11 @@ import db from '../db.js';
 import { requireAuth } from '../middleware/auth.js';
 import { can, requireStaff } from '../permissions.js';
 import { validateRoutes } from '../schemas.js';
-import { phoneKey, toInteger } from '../validate.js';
-import { shapeProfile } from '../customer-profiles.js';
+import { HttpError, cleanText, normalizePhone, phoneKey, toInteger } from '../validate.js';
+import { LIMITS } from '../constants.js';
+import { writeAdminAudit } from '../audit.js';
+import { parseMapLink, splitAddressMap } from '../map-link.js';
+import { saveCustomer, shapeProfile } from '../customer-profiles.js';
 import { attachItems } from '../order-lists.js';
 
 /**
@@ -12,6 +15,7 @@ import { attachItems } from '../order-lists.js';
  *  - GET /lookup?phone= : nhân viên tạo đơn gõ số điện thoại thì điền sẵn tên, địa chỉ, định vị.
  *  - GET /?q=&offset=   : danh sách ở Quản trị → Khách hàng.
  *  - GET /orders?phone= : các đơn khách này đã đặt (19/11/2026), bấm vào khách trong danh sách để xem.
+ *  - POST /            : lưu khách không cần tạo đơn (16/12/2026); số đã có hồ sơ thì phải gửi `update: true`.
  * Cần quyền tạo đơn hoặc quản lý khách hàng (kiểm tra ở máy chủ).
  */
 const router = Router();
@@ -27,6 +31,38 @@ const PAGE = 30;
 router.get('/lookup', (req, res) => {
   const phone = phoneKey(req.query.phone);
   res.json({ profile: phone ? shapeProfile(db.prepare(`${SELECT} WHERE p.phone = ?`).get(phone)) : null });
+});
+
+const getProfile = (phone) => shapeProfile(db.prepare(`${SELECT} WHERE p.phone = ?`).get(phone));
+
+router.post('/', (req, res, next) => {
+  try {
+    const body = req.body || {};
+    const errors = {};
+    const phone = normalizePhone(body.phone);
+    if (!phone) errors.phone = 'Số điện thoại không hợp lệ (10 số, ví dụ 0912345678).';
+    const name = cleanText(body.full_name, LIMITS.name);
+    if (!name || name.length < 2) errors.receiver_name = 'Nhập họ tên khách.';
+    // Link Google Maps dán thẳng vào ô địa chỉ: tách ra làm định vị (nếu ô định vị đang trống).
+    const pasted = splitAddressMap(body.address);
+    const address = cleanText(pasted ? pasted.address : body.address);
+    if (address && address.length > LIMITS.address) errors.address = `Địa chỉ dài quá ${LIMITS.address} ký tự.`;
+    const map = parseMapLink(body.map_url?.trim() ? body.map_url : pasted?.url);
+    if (map.error) errors.map_url = map.error;
+    if (Object.keys(errors).length) throw new HttpError(400, 'Thông tin khách chưa hợp lệ.', errors);
+
+    const before = db.transaction(() => {
+      const old = getProfile(phone);
+      if (old && !body.update) {
+        throw new HttpError(409, 'Số điện thoại này đã có trong danh sách khách.', { phone: `Số này đã lưu cho khách ${old.full_name || 'chưa có tên'}. Bấm "Cập nhật khách" nếu muốn sửa.` });
+      }
+      saveCustomer({ phone, name, address, mapUrl: map.url });
+      return old;
+    })();
+    const profile = getProfile(phone);
+    writeAdminAudit(req, { action: before ? 'update' : 'create', entityType: 'customer_profile', entityId: phone, before, after: profile });
+    res.status(before ? 200 : 201).json({ profile, created: !before });
+  } catch (err) { next(err); }
 });
 
 const ORDER_LIMIT = 100;
@@ -54,7 +90,7 @@ router.get('/', (req, res) => {
   const digits = String(req.query.q || '').replace(/\D/g, '');
   const offset = toInteger(req.query.offset, { min: 0, max: 100000 }) ?? 0;
   // Số khách vài nghìn: lọc không dấu ở đây cho "ly thai to" ra "Lý Thái Tổ".
-  const rows = db.prepare(`${SELECT} ORDER BY p.last_order_at DESC LIMIT 5000`).all()
+  const rows = db.prepare(`${SELECT} ORDER BY COALESCE(p.last_order_at, p.updated_at) DESC, p.rowid DESC LIMIT 5000`).all()
     .filter((r) => !q || (digits.length >= 3 && r.phone.includes(digits)) || fold(`${r.full_name} ${r.address}`).includes(q));
   res.json({ profiles: rows.slice(offset, offset + PAGE).map(shapeProfile), total: rows.length, offset, limit: PAGE });
 });

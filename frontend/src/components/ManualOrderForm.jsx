@@ -18,7 +18,7 @@ const EMPTY_LINE = { product_id: '', quantity: 1, price: '' };
  *    bảng giá cố định của khách (chưa có thì giá web) và sửa được từng dòng; không mã giảm giá. Người
  *    có quyền quản lý khách buôn thêm / sửa khách ngay tại đây (định vị, gạo hay đặt, giá cố định).
  *  - Ô định vị: dán link Google Maps khách gửi để nhân viên giao hàng bấm chỉ đường.
- * Đơn được xác nhận ngay.
+ * Đơn được xác nhận ngay. Nút "Lưu khách mới" (16/12/2026) chỉ lưu tên, số điện thoại, địa chỉ, định vị, không tạo đơn.
  */
 export default function ManualOrderForm({ shippers, onCreated, onClose }) {
   const [form, setForm] = useState(EMPTY);
@@ -38,6 +38,8 @@ export default function ManualOrderForm({ shippers, onCreated, onClose }) {
   const [mapFromAddress, setMapFromAddress] = useState(false);
   const [profile, setProfile] = useState(null);       // hồ sơ khách cũ theo số điện thoại vừa gõ
   const [profileFilled, setProfileFilled] = useState('');   // số điện thoại đã điền sẵn (mỗi số một lần)
+  const [savingCustomer, setSavingCustomer] = useState(false);
+  const [savedCustomer, setSavedCustomer] = useState(null);   // { phone, name, created } vừa lưu
   const { can } = useAuth();
   const canManageCustomers = can('wholesale.manage');
   const wholesale = kind === 'wholesale';
@@ -173,6 +175,48 @@ export default function ManualOrderForm({ shippers, onCreated, onClose }) {
     return empty >= 0 ? cur.map((l, i) => (i === empty ? { ...line, quantity: l.quantity || 1 } : l)) : [...cur, line];
   });
 
+  /** Lưu khách vào danh sách mà không tạo đơn. Khách buôn thì mở form khách buôn (mã KB, bảng giá). */
+  const saveCustomer = async () => {
+    if (wholesale) { setWsOpen(false); setCustForm({ customer: null }); return; }
+    const name = form.receiver_name.trim();
+    const invalid = {
+      ...(name.length < 2 ? { receiver_name: 'Nhập họ tên khách.' } : {}),
+      ...(!isPhone(form.phone) ? { phone: 'Nhập số điện thoại 10 số của khách.' } : {}),
+    };
+    setSavedCustomer(null);
+    setErrors(invalid);
+    if (Object.keys(invalid).length) return;
+    const phone = normalizePhone(form.phone);
+    setSavingCustomer(true);
+    try {
+      const result = await api.customerProfileSave({
+        phone, full_name: name,
+        address: form.home_delivery ? form.address.trim() || null : null,
+        map_url: form.home_delivery ? form.map_url.trim() || null : null,
+        ...(profile?.phone === phone ? { update: true } : {}),
+      });
+      setProfile(result.profile);
+      setProfileFilled(phone);
+      const saved = result.profile;
+      setForm((cur) => ({ ...cur, receiver_name: saved.full_name, address: saved.address || '', map_url: saved.location || '' }));
+      setSavedCustomer({ phone, name: saved.full_name, created: result.created });
+    } catch (err) {
+      // Số vừa gõ xong, máy chưa kịp tra: hiện hồ sơ cũ để nhân viên xem rồi mới bấm cập nhật.
+      if (err.status === 409) api.customerProfileLookup(phone).then((d) => setProfile(d.profile)).catch(() => {});
+      setErrors({ form: err.message, ...(err.errors || {}) });
+    } finally {
+      setSavingCustomer(false);
+    }
+  };
+  const nextCustomer = () => {
+    setForm((cur) => ({ ...cur, receiver_name: '', phone: '', address: '', map_url: '' }));
+    setSavedCustomer(null);
+    setProfileFilled('');
+    setMapFromAddress(false);
+    setErrors({});
+  };
+  const justSaved = !wholesale && savedCustomer && savedCustomer.phone === normalizePhone(form.phone) && !profileDiffers;
+
   const submit = async (event) => {
     event.preventDefault();
     if (wholesale && !ws) { setErrors({ wholesale: 'Chọn khách buôn trong danh sách.' }); return; }
@@ -299,10 +343,10 @@ export default function ManualOrderForm({ shippers, onCreated, onClose }) {
           {errors.phone && <small className="err">{errors.phone}</small>}
         </label>
       </div>
-      {!wholesale && profile && (
+      {!wholesale && profile && !justSaved && (
         <div className="profile-hit" role="status">
           <span>
-            <b>Khách cũ</b> · {profile.order_count} đơn{profile.last_order_at ? ` · gần nhất ${formatDateTime(profile.last_order_at)}` : ''}
+            <b>{profile.order_count ? 'Khách cũ' : 'Khách đã lưu'}</b> · {profile.order_count ? `${profile.order_count} đơn` : 'chưa đặt đơn nào'}{profile.last_order_at ? ` · gần nhất ${formatDateTime(profile.last_order_at)}` : ''}
             {profile.location ? ' · có định vị' : ''}
           </span>
           {profileDiffers
@@ -411,8 +455,20 @@ export default function ManualOrderForm({ shippers, onCreated, onClose }) {
         <input className="input" value={form.note} maxLength={500} onChange={(e) => set('note', e.target.value)} placeholder="VD: Khách gọi lúc 9h, giao trước 11h" />
       </label>
       {errors.form && <p className="alert error">{errors.form}</p>}
+      {justSaved && (
+        <div className="profile-hit" role="status">
+          <span><b>{savedCustomer.created ? 'Đã lưu khách mới' : 'Đã cập nhật khách'}: {savedCustomer.name}</b> (không tạo đơn). Lần sau gõ số điện thoại là điền sẵn.</span>
+          <button type="button" className="btn btn-secondary" onClick={nextCustomer}>Nhập khách khác</button>
+        </div>
+      )}
       <div className="form-actions">
-        <button className="btn btn-primary btn-large" disabled={busy}>{busy ? 'Đang tạo…' : 'Tạo đơn (đã xác nhận)'}</button>
+        <button className="btn btn-primary btn-large" disabled={busy || savingCustomer}>{busy ? 'Đang tạo…' : 'Tạo đơn (đã xác nhận)'}</button>
+        {(!wholesale || (!ws && canManageCustomers)) && (
+          <button type="button" className="btn btn-secondary btn-large" disabled={busy || savingCustomer} onClick={saveCustomer}
+                  title="Chỉ lưu tên, số điện thoại, địa chỉ, định vị của khách; không tạo đơn">
+            {savingCustomer ? 'Đang lưu…' : !wholesale && profile ? 'Cập nhật khách (không tạo đơn)' : 'Lưu khách mới (không tạo đơn)'}
+          </button>
+        )}
         <button type="button" className="btn btn-secondary" onClick={onClose}>Huỷ</button>
       </div>
     </form>

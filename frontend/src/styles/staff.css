@@ -300,7 +300,8 @@
 
 /* Khách đã đặt hàng: bấm vào khách xem bảng các đơn (19/11/2026) */
 .profiles-name { display: inline-flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
-.profiles-name:hover strong { text-decoration: underline; }
+.profiles-name:hover:not(:disabled) strong { text-decoration: underline; }
+.profiles-name:disabled { cursor: default; opacity: 1; }
 .profiles-name:focus-visible { outline: 3px solid var(--gold); outline-offset: 2px; border-radius: 4px; }
 .profiles-toggle { color: var(--green-800); font-size: .8rem; font-weight: 750; }
 .profiles-list li.open { border-color: var(--green-800); box-shadow: 0 0 0 1px var(--green-800); }

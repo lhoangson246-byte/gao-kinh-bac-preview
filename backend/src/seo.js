@@ -142,7 +142,7 @@ ${items.map((p) => `<tr><th scope="row">${esc(p.name)}</th><td>${esc(p.unit)}</t
 /** Thanh mục của bảng tin: giống SubNav trong NewsLanding.jsx. */
 const subNav = () => {
   const phone = readStorefront().contact_phone;
-  return `<nav class="nl-nav" aria-label="Bảng tin"><div class="nl-links"><a href="/ve-chung-toi">Về chúng tôi</a><a href="/">Sản phẩm</a><a href="/bang-tin/gia-gao-hom-nay">Bảng giá</a><a href="/bang-tin#doi-tac">Đối tác</a><a href="/bang-tin#bai-viet">Bài viết</a><a href="#lien-he">Liên hệ</a></div>
+  return `<nav class="nl-nav" aria-label="Bảng tin"><div class="nl-links"><a href="/bang-tin" class="active">Bảng tin</a><a href="/ve-chung-toi">Giới thiệu &amp; giấy tờ</a><a href="/ve-chung-toi/danh-gia">Khách đánh giá</a><a href="/bang-tin/gia-gao-hom-nay">Bảng giá</a><a href="/bang-tin#doi-tac">Đối tác</a><a href="/bang-tin#bai-viet">Bài viết</a><a href="#lien-he">Liên hệ</a></div>
 <div class="nl-nav-side"><a class="btn btn-primary" href="/bang-tin/gia-gao-hom-nay">Xem giá gạo hôm nay</a>${phone ? `<a href="tel:${esc(phone)}">Hotline: ${esc(phone)}</a>` : ''}</div></nav>`;
 };
 const hero = (title, crumbs) => `${subNav()}<header class="nl-title"><nav class="news-crumbs" aria-label="Breadcrumb">${crumbs.map(([n, u]) => (u ? `<a href="${esc(u)}">${esc(n)}</a>` : `<span>${esc(n)}</span>`)).join(' › ')}</nav>

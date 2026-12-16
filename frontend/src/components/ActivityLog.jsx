@@ -8,7 +8,7 @@ const ACTION_LABEL = {
   reset_password: 'Đặt lại mật khẩu', lock: 'Khoá tài khoản', unlock: 'Mở khoá tài khoản',
 };
 const ENTITY_LABEL = {
-  order: 'đơn hàng', product: 'sản phẩm', customer_account: 'tài khoản khách',
+  order: 'đơn hàng', product: 'sản phẩm', customer_account: 'tài khoản khách', customer_profile: 'khách đã lưu',
   retail_customer: 'khách tại quầy', retail_invoice: 'hoá đơn', retail_return: 'phiếu đổi/trả',
   document_form: 'phiếu / hợp đồng', document_template: 'biểu mẫu', document_file: 'giấy tờ tải lên',
 };

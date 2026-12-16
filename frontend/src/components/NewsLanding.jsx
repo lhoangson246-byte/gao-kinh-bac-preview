@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { Link, useLocation } from 'react-router-dom';
+import { Link, NavLink, useLocation } from 'react-router-dom';
 import { formatVND } from '../api';
 import { useI18n } from '../i18n/index.jsx';
 import { useStorefront } from './Footer.jsx';
@@ -18,15 +18,16 @@ function useContact() {
   return { phone, zalo: settings?.zalo_phone || phone, email: settings?.contact_email || '' };
 }
 
-/** Thanh mục của bảng tin (dưới thanh menu chung của web). */
+/** Thanh mục của bảng tin: ba tab của "Về chúng tôi" đứng đầu, rồi tới các mục trong bảng tin. */
 export function NewsNav() {
   const { t } = useI18n();
   const { phone } = useContact();
   return (
     <nav className="nl-nav" aria-label={t('news.tab')}>
       <div className="nl-links">
-        <Link to="/ve-chung-toi">{t('about.title')}</Link>
-        <Link to="/">{t('nl.products')}</Link>
+        <NavLink to="/bang-tin">{t('news.tab')}</NavLink>
+        <Link to="/ve-chung-toi">{t('about.tabInfo')}</Link>
+        <Link to="/ve-chung-toi/danh-gia">{t('about.tabReviews')}</Link>
         <Link to={PRICE_PATH}>{t('nl.priceList')}</Link>
         <Link to="/bang-tin#doi-tac">{t('nl.partners')}</Link>
         <Link to="/bang-tin#bai-viet">{t('nl.articles')}</Link>

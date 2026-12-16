@@ -212,6 +212,8 @@ export const api = {
   attendanceSync: (month) => request('/attendance/sync', { method: 'POST', body: { month }, auth: true }),
   /** Hồ sơ khách tự lưu theo số điện thoại. */
   customerProfileLookup: (phone, signal) => request(`/admin/customer-profiles/lookup?${new URLSearchParams({ phone })}`, { auth: true, signal }),
+  /** Lưu khách không cần tạo đơn; số đã có hồ sơ thì phải gửi update: true. */
+  customerProfileSave: (body) => request('/admin/customer-profiles', { method: 'POST', auth: true, body }),
   customerProfiles: ({ q = '', offset = 0 } = {}) => request(`/admin/customer-profiles?${new URLSearchParams({ ...(q ? { q } : {}), ...(offset ? { offset } : {}) })}`, { auth: true }),
   deliverySetStatus: (orderId, status, photo, paidBy, transferPhoto) => request(`/delivery/orders/${orderId}/status`, { method: 'PATCH', auth: true, body: { status, ...(photo ? { photo } : {}), ...(transferPhoto ? { transfer_photo: transferPhoto } : {}), ...(paidBy ? { paid_by: paidBy } : {}) } }),
   adminOrderReturn: (orderId, body) => request(`/admin/orders/${orderId}/returns`, { method: 'POST', auth: true, body }),
