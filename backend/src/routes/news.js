@@ -1,17 +1,16 @@
-import { Router } from 'express';
+import express, { Router } from 'express';
 import db from '../db.js';
 import { requireAuth, requireAdmin } from '../middleware/auth.js';
 import { validateRoutes } from '../schemas.js';
 import { HttpError, toInteger } from '../validate.js';
 import { writeAdminAudit } from '../audit.js';
 import { todayVN } from '../shop-info.js';
-import { readLanding, resetLanding, saveLanding } from '../news-landing.js';
+import { readLanding } from '../news-landing.js';
+import { ctaOf, dropDraft, editorState, originalLayout, priceCount, publishLayout, readLayout, readVersion, saveDraft } from '../news-layout.js';
+import { finishFile, openFile, putPart, sendFile } from '../news-files.js';
 import { NEWS_CATEGORIES, currentPrices, listAll, listPublished, priceSnapshot, readPostInput, readPublished } from '../news.js';
 
 const CACHE = 'public, s-maxage=60, stale-while-revalidate=300';
-
-/** Khung mời chat cuối trang (dùng chung cho mọi trang bảng tin); cửa hàng ẩn đi thì trả null. */
-const ctaOf = (landing = readLanding()) => (landing.hidden.includes('cta') ? null : landing.cta);
 
 /** /api/news — bảng tin cho khách (chỉ bài đang đăng). */
 export const publicNews = Router();
@@ -19,13 +18,17 @@ publicNews.use(validateRoutes('news'));
 publicNews.get('/', (req, res) => {
   res.set('Cache-Control', CACHE);
   const category = String(req.query.category || '');
+  const layout = readLayout();
   const { customized, ...landing } = readLanding();
   res.json({
-    posts: listPublished({ category }), categories: NEWS_CATEGORIES, cta: ctaOf(landing),
-    // Trang đầu bảng tin (14/12/2026): nội dung giới thiệu + giá bán lẻ hôm nay.
-    ...(category ? {} : { landing, day: todayVN(), prices: currentPrices().slice(0, landing.prices.count) }),
+    posts: listPublished({ category }), categories: NEWS_CATEGORIES, cta: ctaOf(layout),
+    // Trang đầu bảng tin: cây phần tử + giá bán lẻ hôm nay. `landing` chỉ để máy khách còn giữ bản web cũ không bị lỗi.
+    ...(category ? {} : { layout, landing, day: todayVN(), prices: currentPrices().slice(0, Math.max(priceCount(layout), landing.prices.count)) }),
   });
 });
+/** Tệp đính kèm trên bảng tin: ai cũng tải được. Tệp lớn lấy theo từng phần. */
+publicNews.get('/files/:id', (req, res) => sendFile(res, req.params.id));
+publicNews.get('/files/:id/:idx', (req, res) => sendFile(res, req.params.id, Number(req.params.idx)));
 /** Giá gạo hôm nay: giá bán lẻ đang hiện trên web (tự cập nhật), kèm các bài giá gạo mới nhất. */
 publicNews.get('/gia-gao-hom-nay', (req, res) => {
   res.set('Cache-Control', CACHE);
@@ -41,6 +44,11 @@ publicNews.get('/:slug', (req, res) => {
 /** /api/admin/news — quản trị viên viết, sửa, đăng / gỡ bài. Mọi thay đổi ghi nhật ký. */
 export const adminNews = Router();
 adminNews.use(requireAuth, requireAdmin);
+// Thân yêu cầu là chính phần tệp, nên đứng trước bộ kiểm tra JSON.
+adminNews.put('/files/:id/parts/:idx', express.raw({ type: 'application/octet-stream', limit: '3mb' }), (req, res) => {
+  putPart(req.params.id, req.params.idx, req.body);
+  res.json({ ok: true });
+});
 adminNews.use(validateRoutes('news-admin'));
 
 const idParam = (req) => {
@@ -53,23 +61,21 @@ const auditView = ({ body, ...post }) => ({ ...post, body_length: body?.length ?
 
 adminNews.get('/', (req, res) => res.json(all()));
 
-/* Trang đầu bảng tin: chữ, con số, đối tác, khách hàng… (phải đứng trước /:id). */
-adminNews.get('/landing', (req, res) => res.json({ landing: readLanding() }));
-adminNews.put('/landing', (req, res) => {
-  const { customized: _old, ...before } = readLanding();
-  const landing = db.transaction(() => saveLanding(req.body))();
-  writeAdminAudit(req, { action: 'news.landing.update', entityType: 'news_landing', entityId: 1, before, after: landing });
-  res.json({ landing: readLanding() });
+/* Trang đầu bảng tin: trình thiết kế kéo thả (phải đứng trước /:id). */
+const editorView = () => ({ ...editorState(), day: todayVN(), prices: currentPrices().slice(0, 30), posts: listPublished({}), categories: NEWS_CATEGORIES });
+adminNews.get('/layout', (req, res) => res.json(editorView()));
+adminNews.get('/layout/original', (req, res) => res.json({ layout: originalLayout() }));
+adminNews.get('/layout/versions/:id', (req, res) => res.json({ layout: readVersion(Number(req.params.id)) }));
+adminNews.put('/layout/draft', (req, res) => { saveDraft(req.body.layout, req.user); res.json({ ok: true }); });
+adminNews.delete('/layout/draft', (req, res) => { dropDraft(); res.json(editorView()); });
+adminNews.post('/layout/publish', (req, res) => {
+  const { id, nodes } = publishLayout(req.body.layout, req.user);
+  // Nhật ký chỉ ghi số bản; nội dung đầy đủ của 20 bản gần nhất nằm ở news_layouts.
+  writeAdminAudit(req, { action: 'news.layout.publish', entityType: 'news_layout', entityId: id, after: { version: id, elements: nodes } });
+  res.status(201).json(editorView());
 });
-/** Trả về nội dung mặc định. */
-adminNews.delete('/landing', (req, res) => {
-  const { customized, ...before } = readLanding();
-  if (customized) {
-    db.transaction(() => resetLanding())();
-    writeAdminAudit(req, { action: 'news.landing.reset', entityType: 'news_landing', entityId: 1, before });
-  }
-  res.json({ landing: readLanding() });
-});
+adminNews.post('/files', (req, res) => res.status(201).json(openFile(req.body)));
+adminNews.post('/files/:id/finish', (req, res) => res.status(201).json({ file: finishFile(req.params.id) }));
 
 adminNews.post('/', (req, res) => {
   const post = readPostInput(req.body);

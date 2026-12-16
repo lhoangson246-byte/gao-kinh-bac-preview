@@ -1,9 +1,11 @@
 import { useEffect, useState } from 'react';
-import { Link, NavLink, useParams } from 'react-router-dom';
+import { Link, NavLink, useLocation, useParams } from 'react-router-dom';
 import { api, formatVND } from '../api';
+import { useAuth } from '../context/AuthContext.jsx';
 import { useI18n } from '../i18n/index.jsx';
 import { ListSkeleton } from '../components/Skeleton.jsx';
-import NewsLanding, { AskBanner, NewsNav } from '../components/NewsLanding.jsx';
+import { AskBanner, NewsNav } from '../components/NewsLanding.jsx';
+import LayoutView from '../components/news/Elements.jsx';
 import NotFound from './NotFound.jsx';
 
 const SITE = 'https://gaokinhbac.com';
@@ -97,7 +99,7 @@ function Hero({ title, crumbs }) {
   );
 }
 
-function Card({ post }) {
+export function Card({ post }) {
   const { t } = useI18n();
   return (
     <li className="news-card">
@@ -112,19 +114,24 @@ function Card({ post }) {
   );
 }
 
-/** /bang-tin: trang giới thiệu theo thiết kế 14/12/2026, giá hôm nay và bài mới. */
+/** /bang-tin: trang chủ cửa hàng tự thiết kế bằng trình kéo thả (/quan-tri/bang-tin), có giá hôm nay và bài mới. */
 function LandingView() {
   const { t } = useI18n();
   const [data, setData] = useState(null);
   const [error, setError] = useState('');
   useEffect(() => { api.news().then(setData).catch((err) => setError(err.message)); }, []);
-  useSeo(data?.landing.seo.title, data?.landing.seo.description, '/bang-tin');
+  useSeo(data?.layout.seo.title, data?.layout.seo.description, '/bang-tin');
+  const { isAdmin } = useAuth();
+  // Mở thẳng /bang-tin#doi-tac: phần này vẽ sau khi tải dữ liệu nên phải tự cuộn tới.
+  const { hash, key } = useLocation();
+  useEffect(() => { if (data && hash) document.getElementById(hash.slice(1))?.scrollIntoView(); }, [data, hash, key]);
   return (
     <div className="about-page news-page nl">
       <NewsNav />
       {error && <p className="alert error" role="alert">{error}</p>}
       {!data ? !error && <ListSkeleton rows={4} label={t('common.loading')} />
-        : <><NewsLanding data={data} renderPost={(p) => <Card key={p.id} post={p} />} /><AskBanner cta={data.cta} /></>}
+        : <LayoutView layout={data.layout} data={data} renderPost={(p) => <Card key={p.id} post={p} />} />}
+      {isAdmin && <Link className="btn btn-primary nl-edit-link" to="/quan-tri/bang-tin">✏️ Sửa trang này</Link>}
     </div>
   );
 }
@@ -155,7 +162,7 @@ function ListView({ category }) {
           : posts.length === 0 ? <p className="muted">{t('news.empty')}</p>
           : <ul className="news-list">{posts.map((p) => <Card key={p.id} post={p} />)}</ul>}
       </section>
-      <AskBanner cta={data?.cta} />
+      <div className="el-page"><AskBanner cta={data?.cta} /></div>
     </div>
   );
 }
@@ -184,7 +191,7 @@ function TodayView() {
           <ul className="news-list">{data.posts.map((p) => <Card key={p.id} post={p} />)}</ul>
         </section>
       )}
-      <AskBanner cta={data?.cta} />
+      <div className="el-page"><AskBanner cta={data?.cta} /></div>
     </div>
   );
 }
@@ -233,7 +240,7 @@ function PostView({ slug }) {
           <ul className="news-list">{post.related.map((p) => <Card key={p.id} post={p} />)}</ul>
         </section>
       )}
-      {post && <AskBanner cta={cta} />}
+      {post && <div className="el-page"><AskBanner cta={cta} /></div>}
     </div>
   );
 }

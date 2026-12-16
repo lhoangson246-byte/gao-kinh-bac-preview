@@ -281,7 +281,7 @@ export async function notifyCustomerChat(threadId) {
     `).get(threadId);
     if (!row) return null;
     return await sendPushToAdmins({
-      kind: 'support', title: `💬 KHÁCH NHẮN TIN: ${clip(row.customer_name, 60)}`, body: clip(row.body, 140),
+      kind: 'support', title: `💬 KHÁCH NHẮN TIN: ${clip(row.customer_name, 60)}`, body: clip(row.body, 140) || '📷 Khách gửi hình ảnh',
       tag: `support-${row.id}`, threadId: row.id, url: `/quan-tri?chat=${row.id}`,
     }, { audience: ['support.chat'] });
   } catch (err) {

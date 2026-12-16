@@ -31,12 +31,12 @@ const DOCX = 'application/vnd.openxmlformats-officedocument.wordprocessingml.doc
 const XLSX = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
 const DOC = 'application/msword';
 const XLS = 'application/vnd.ms-excel';
-const EXTENSION = { 'application/pdf': 'pdf', 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp', [DOCX]: 'docx', [XLSX]: 'xlsx', [DOC]: 'doc', [XLS]: 'xls' };
+export const EXTENSION = { 'application/pdf': 'pdf', 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp', [DOCX]: 'docx', [XLSX]: 'xlsx', [DOC]: 'doc', [XLS]: 'xls' };
 const isOffice = (mime) => [DOCX, XLSX, DOC, XLS].includes(mime);
-const WRONG_TYPE = 'Chỉ nhận tệp Word (.doc, .docx), Excel (.xls, .xlsx), PDF hoặc ảnh JPG, PNG, WEBP.';
+export const WRONG_TYPE = 'Chỉ nhận tệp Word (.doc, .docx), Excel (.xls, .xlsx), PDF hoặc ảnh JPG, PNG, WEBP.';
 
 /** Nhận dạng tệp bằng mấy byte đầu, không tin tên tệp hay Content-Type. */
-const sniffFile = (head, tail, fileName) => {
+export const sniffFile = (head, tail, fileName) => {
   if (!Buffer.isBuffer(head) || head.length <= 8) return null;
   if (head.subarray(0, 5).toString('latin1') === '%PDF-') return 'application/pdf';
   // .docx / .xlsx là tệp nén, danh sách tên bên trong nằm ở cuối tệp.
@@ -45,7 +45,7 @@ const sniffFile = (head, tail, fileName) => {
   if (head.subarray(0, 8).toString('hex') === 'd0cf11e0a1b11ae1') return /\.doc$/i.test(fileName) ? DOC : /\.xls$/i.test(fileName) ? XLS : null;
   return sniffImage(head);
 };
-const safeName = (raw) => (cleanText(String(raw || '').slice(0, 200)) || '').replace(/[\\/:*?"<>|\u0000-\u001f]/g, '_');
+export const safeName = (raw) => (cleanText(String(raw || '').slice(0, 200)) || '').replace(/[\\/:*?"<>|\u0000-\u001f]/g, '_');
 function assertNewFile(sha256, size) {
   const same = db.prepare('SELECT title FROM doc_files WHERE sha256 = ?').get(sha256);
   if (same) throw new HttpError(409, `Tệp này đã có trong mục Giấy tờ với tên "${same.title}".`);

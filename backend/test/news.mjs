@@ -91,42 +91,94 @@ try {
   const badImg = await call('/admin/news', { method: 'POST', token: admin, body: { title: 'Ảnh bìa lạ', cover_image_url: 'javascript:alert(1)' } });
   check('Ảnh bìa javascript: bị từ chối', badImg.status === 400, short(badImg.data));
 
-  /* Trang đầu bảng tin (14/12/2026): nội dung sửa được, giá web, khung mời chat */
+  /* Trang đầu bảng tin: cây phần tử sửa bằng trình thiết kế kéo thả (16/12/2026) */
+  const all = (nodes) => nodes.flatMap((n) => [n, ...all(n.c || [])]);
   const front = await call('/news');
-  const landing = front.data.landing;
-  check('Trang đầu: có nội dung mặc định, đối tác và khách hàng tách riêng', landing?.partners.items.length === 2 && landing.customers.items.length === 5 && landing.reasons.items.length === 5 && landing.stats.items.length === 4, short(landing));
-  check('Trang đầu: có giá bán lẻ, không giá nhập / tồn / giá buôn', front.data.prices?.length > 0 && front.data.prices.length <= landing.prices.count && !/cost_price|"stock"|wholesale_price|tier/.test(JSON.stringify(front.data.prices)), short(front.data.prices?.[0]));
-  check('Chuyên mục không kèm nội dung trang đầu, vẫn có khung mời chat', await call('/news?category=gia-gao').then((r) => !r.data.landing && !!r.data.cta?.title));
-  check('Trang dựng sẵn: h1, đối tác, khách hàng, giá, JSON-LD Store', /<h1>Gạo Kinh Bắc<\/h1>/.test(list.html) && list.html.includes('id="doi-tac"') && list.html.includes('id="khach-hang"') && list.html.includes('P&amp;Q Vina') && list.html.includes('class="nl-prices"') && /"@type":"Store"/.test(list.html));
-  check('Nội dung trang đầu: chưa đăng nhập 401, khách 403', (await call('/admin/news/landing')).status === 401 && (await call('/admin/news/landing', { method: 'PUT', token: customer, body: landing })).status === 403
-    && (await call('/admin/news/landing', { method: 'DELETE', token: customer })).status === 403);
-  const edited = structuredClone(landing);
-  edited.stats.items[1].value = '600+';
-  edited.customers.items.push({ name: 'Bếp ăn <script>alert(1)</script>', kind: 'kitchen', image_url: '' }, { name: '', kind: 'shop', image_url: '' });
-  edited.hidden = ['reasons'];
-  edited.prices.count = 3;
-  const savedLanding = await call('/admin/news/landing', { method: 'PUT', token: admin, body: edited });
-  check('Sửa trang đầu: lưu được, dòng trống tự bỏ', savedLanding.status === 200 && savedLanding.data.landing.customized && savedLanding.data.landing.customers.items.length === 6, short(savedLanding.data));
+  const layout = front.data.layout;
+  const types = new Set(all(layout?.nodes || []).map((n) => n.t));
+  check('Trang đầu: dựng sẵn từ nội dung cũ thành các phần tử', layout?.nodes[0].t === 'section' && layout.nodes.at(-1).t === 'cta' && ['row', 'column', 'card', 'heading', 'text', 'button', 'tag', 'stat', 'prices', 'posts'].every((t) => types.has(t)), short([...types]));
+  check('Trang đầu: vẫn trả nội dung kiểu cũ cho máy còn giữ bản web cũ', front.data.landing?.partners.items.length === 2 && front.data.landing.hidden.length === 0);
+  check('Trang đầu: có giá bán lẻ, không giá nhập / tồn / giá buôn', front.data.prices?.length > 0 && !/cost_price|"stock"|wholesale_price|tier/.test(JSON.stringify(front.data.prices)), short(front.data.prices?.[0]));
+  check('Chuyên mục không kèm nội dung trang đầu, vẫn có khung mời chat', await call('/news?category=gia-gao').then((r) => !r.data.layout && !r.data.landing && !!r.data.cta?.title));
+  check('Trang dựng sẵn: h1, đối tác, khách hàng, giá, JSON-LD Store', /<h1 [^>]*>Gạo Kinh Bắc<\/h1>/.test(list.html) && list.html.includes('id="doi-tac"') && list.html.includes('id="khach-hang"') && list.html.includes('P&amp;Q Vina') && /class="el el-prices/.test(list.html) && /"@type":"Store"/.test(list.html), short(list.html.slice(list.html.indexOf('el-page'))));
+
+  const routes = [['GET', '/admin/news/layout'], ['GET', '/admin/news/layout/original'], ['GET', '/admin/news/layout/versions/1'], ['PUT', '/admin/news/layout/draft', { layout }], ['DELETE', '/admin/news/layout/draft'], ['POST', '/admin/news/layout/publish', { layout }], ['POST', '/admin/news/files', { file_name: 'a.pdf', size: 10 }], ['POST', `/admin/news/files/${'a'.repeat(32)}/finish`]];
+  const codes = (token) => Promise.all(routes.map(([method, path, b]) => call(path, { method, token, body: b }).then((r) => r.status)));
+  check('Thiết kế trang: chưa đăng nhập 401, khách 403', (await codes()).every((c) => c === 401) && (await codes(customer)).every((c) => c === 403));
+
+  const run = (text, marks = {}) => [{ s: text, ...marks }];
+  const edited = structuredClone(layout);
+  const find = (t, test = () => true) => all(edited.nodes).find((n) => n.t === t && test(n));
+  find('stat').p.value = '600+';
+  find('prices').p.count = 3;
+  edited.nodes = edited.nodes.filter((n) => n.p?.anchor !== 'ly-do');
+  edited.nodes[0].s.bg = 'url(javascript:alert(1))';
+  edited.nodes.splice(1, 0, { id: 'moi', t: 'section', s: { bg: 'cream', style: 'x' }, p: { anchor: 'Uu-Dai', onclick: 'x' }, c: [
+    { t: 'text', s: { list: 'bullet' }, x: [...run('Dòng <script>alert(1)</script>', { b: true, c: 'red' }), ...run('\nDòng hai', { h: 'javascript:alert(1)' }), ...run(' link', { h: '/bang-tin/gia-gao-hom-nay' })] },
+    { t: 'button', p: { action: 'link', kind: 'primary', href: 'https://example.com/a' }, x: run('Mở') },
+    { t: 'card', p: { href: '//evil.example' }, c: [{ t: 'heading', p: { level: 9 }, x: run('Thẻ\nmới') }] },
+  ] });
+  const savedDraft = await call('/admin/news/layout/draft', { method: 'PUT', token: admin, body: { layout: edited } });
+  const state = await call('/admin/news/layout', { token: admin });
+  check('Lưu nháp: chủ cửa hàng thấy, khách chưa thấy', savedDraft.status === 200 && state.data.draft?.layout.nodes[1].p.anchor === 'uu-dai' && !JSON.stringify((await call('/news')).data.layout).includes('600+') && !(await page('/bang-tin')).html.includes('600+'), short(savedDraft.data));
+  const published = await call('/admin/news/layout/publish', { method: 'POST', token: admin, body: { layout: edited } });
+  check('Đăng lên web: thành bản đang dùng, hết bản nháp', published.status === 201 && published.data.live?.id && published.data.draft === null && published.data.versions.length === 1, short(published.data));
   const after = await call('/news');
-  const afterPage = await page('/bang-tin');
-  check('Khách thấy nội dung mới, phần ẩn không hiện, chữ lạ bị vô hiệu', after.data.prices.length === 3 && afterPage.html.includes('600+') && !afterPage.html.includes('id="ly-do"') && !afterPage.html.includes('<script>alert(1)') && afterPage.html.includes('Bếp ăn &lt;script&gt;'));
-  const badLogo = structuredClone(landing); badLogo.partners.items[0].image_url = 'javascript:alert(1)'; badLogo.partners.items[1].name = '';
-  const bad = await call('/admin/news/landing', { method: 'PUT', token: admin, body: badLogo });
-  check('Ảnh lạ, đối tác thiếu tên bị từ chối và báo đúng ô', bad.status === 400 && bad.data.errors?.['partners.0.image_url'] && bad.data.errors?.['partners.1.name'], short(bad.data));
-  check('Trường lạ bị từ chối', (await call('/admin/news/landing', { method: 'PUT', token: admin, body: { ...landing, cost_price: 1 } })).status === 400);
-  const resetLanding = await call('/admin/news/landing', { method: 'DELETE', token: admin });
-  check('Dùng lại nội dung ban đầu', resetLanding.status === 200 && resetLanding.data.landing.customized === false && resetLanding.data.landing.stats.items[1].value === '500+');
-  const hideCta = structuredClone(landing); hideCta.hidden = ['cta'];
-  await call('/admin/news/landing', { method: 'PUT', token: admin, body: hideCta });
-  check('Ẩn khung mời chat: mọi trang bảng tin đều ẩn', (await call('/news/gia-gao-hom-nay')).data.cta === null && !(await page('/bang-tin/gia-gao-hom-nay')).html.includes('nl-cta'));
+  const mine = after.data.layout.nodes[1];
+  check('Kiểu dáng, thuộc tính, link lạ bị bỏ; phần tử mới có mã riêng', !after.data.layout.nodes[0].s.bg && mine.id === 'moi' && JSON.stringify(mine.s) === '{"bg":"cream"}' && !mine.p.onclick && !mine.c[0].x[1].h && mine.c[0].x[2].h === '/bang-tin/gia-gao-hom-nay' && !mine.c[2].p && mine.c[2].c[0].p.level === 3 && mine.c[2].c[0].x[0].s === 'Thẻ mới' && mine.c.every((n) => /^n[a-z0-9]+$/.test(n.id)), short(mine));
+  const afterPage = (await page('/bang-tin')).html;
+  check('Trang dựng sẵn theo bản mới, mã lạ bị vô hiệu', afterPage.includes('600+') && afterPage.includes('id="uu-dai"') && !afterPage.includes('id="ly-do"') && !afterPage.includes('<script>alert(1)') && afterPage.includes('Dòng &lt;script&gt;') && !/href="javascript/i.test(afterPage) && /<ul class="el el-text list-bullet"><li class="ln">/.test(afterPage) && (afterPage.match(/class="el el-prices[^]*?<\/ul>/)?.[0].match(/<li>/g) || []).length === 3);
+
+  const reject = async (nodes) => (await call('/admin/news/layout/publish', { method: 'POST', token: admin, body: { layout: { seo: { title: 'a', description: 'b' }, nodes } } })).status;
+  let deep = { t: 'row', c: [] }; for (let i = 0; i < 12; i += 1) deep = { t: 'column', c: [deep] };
+  check('Từ chối: phần tử lạ, đặt sai chỗ, ảnh lạ, lồng quá sâu, quá nhiều phần tử', (await Promise.all([
+    [{ t: 'script', c: [] }], [{ t: 'heading', x: [] }], [{ t: 'section', c: [{ t: 'section', c: [] }] }],
+    [{ t: 'section', c: [{ t: 'image', p: { src: 'javascript:alert(1)' } }] }], [{ t: 'section', c: [deep] }],
+    [{ t: 'section', c: Array.from({ length: 700 }, () => ({ t: 'divider' })) }],
+  ].map(reject))).every((c) => c === 400));
+  check('Trường lạ bị từ chối', (await call('/admin/news/layout/publish', { method: 'POST', token: admin, body: { layout, cost_price: 1 } })).status === 400);
+  check('Có thể để trống trang rồi dựng lại từ đầu', (await reject([])) === 201 && (await call('/news')).data.cta === null && !(await page('/bang-tin/gia-gao-hom-nay')).html.includes('nl-cta'));
+  const versions = (await call('/admin/news/layout', { token: admin })).data.versions;
+  const old = await call(`/admin/news/layout/versions/${versions[1].id}`, { token: admin });
+  check('Lấy lại bản đã đăng trước đó', versions.length === 2 && old.status === 200 && JSON.stringify(old.data.layout).includes('600+') && (await call('/admin/news/layout/versions/999999', { token: admin })).status === 404);
+  const original = await call('/admin/news/layout/original', { token: admin });
+  check('Lấy lại mẫu ban đầu', original.status === 200 && JSON.stringify(original.data.layout).includes('500+'));
+  await call('/admin/news/layout/draft', { method: 'PUT', token: admin, body: { layout } });
+  check('Bỏ bản nháp', (await call('/admin/news/layout/draft', { method: 'DELETE', token: admin })).data.draft === null);
+  for (let i = 0; i < 20; i += 1) await call('/admin/news/layout/publish', { method: 'POST', token: admin, body: { layout } });
+  check('Chỉ giữ 20 bản gần nhất', (await call('/admin/news/layout', { token: admin })).data.versions.length === 20);
+
+  /* Tệp cho khách tải */
+  const upload = async (name, bytes) => {
+    const opened = await call('/admin/news/files', { method: 'POST', token: admin, body: { file_name: name, size: bytes.length } });
+    if (opened.status !== 201) return opened;
+    for (let i = 0; i < opened.data.parts; i += 1) {
+      const res = await fetch(`${base}/api/admin/news/files/${opened.data.id}/parts/${i}`, { method: 'PUT', headers: { 'Content-Type': 'application/octet-stream', 'X-CSRF-Protection': '1', Authorization: `Bearer ${admin}` }, body: bytes.subarray(i * opened.data.part_bytes, (i + 1) * opened.data.part_bytes) });
+      if (!res.ok) return { status: res.status, data: await res.json() };
+    }
+    return call(`/admin/news/files/${opened.data.id}/finish`, { method: 'POST', token: admin });
+  };
+  const pdf = Buffer.concat([Buffer.from('%PDF-1.4\n'), Buffer.alloc(2000, 65), Buffer.from('\n%%EOF')]);
+  const file = await upload('Bảng giá tháng 12.pdf', pdf);
+  const got = await fetch(`${base}/api/news/files/${file.data.file?.id}`);
+  check('Tải tệp lên, khách chưa đăng nhập tải về đúng tệp', file.status === 201 && got.status === 200 && got.headers.get('content-type') === 'application/pdf' && /^attachment/.test(got.headers.get('content-disposition')) && Buffer.from(await got.arrayBuffer()).equals(pdf), short(file.data));
+  const big = Buffer.concat([pdf, Buffer.alloc(4 * 1024 * 1024, 66)]);
+  const bigFile = (await upload('Catalogue.pdf', big)).data.file;
+  const chunks = [];
+  for (let i = 0; i < (bigFile?.parts || 0); i += 1) chunks.push(Buffer.from(await (await fetch(`${base}/api/news/files/${bigFile.id}/${i}`)).arrayBuffer()));
+  check('Tệp lớn tải theo từng phần, ghép lại đúng', bigFile?.parts === 2 && Buffer.concat(chunks).equals(big) && (await fetch(`${base}/api/news/files/${bigFile.id}`)).status === 400);
+  check('Tải lại cùng tệp thì dùng bản cũ', (await upload('ten khac.pdf', pdf)).data.file?.id === file.data.file?.id);
+  check('Tệp giả dạng, đuôi lạ, quá 20 MB bị từ chối; mã tệp lạ 404', (await upload('a.pdf', Buffer.from('MZ day la exe'))).status === 400 && (await upload('a.exe', pdf)).status === 400 && (await call('/admin/news/files', { method: 'POST', token: admin, body: { file_name: 'a.pdf', size: 21 * 1024 * 1024 } })).status === 400 && (await call(`/news/files/${'b'.repeat(32)}`)).status === 404);
+  const unfinished = await call('/admin/news/files', { method: 'POST', token: admin, body: { file_name: 'b.pdf', size: 100 } });
+  check('Tệp gửi dở không tải được', (await call(`/news/files/${unfinished.data.id}`)).status === 404 && (await call(`/admin/news/files/${unfinished.data.id}/finish`, { method: 'POST', token: admin })).status === 400);
 
   /* Gỡ bài */
   await call(`/admin/news/${id}`, { method: 'PUT', token: admin, body: { is_published: false } });
   check('Gỡ bài: khách không xem được nữa', (await call(`/news/${slug}`)).status === 404 && !(await page('/sitemap.xml')).html.includes(slug));
   const del = await call(`/admin/news/${id}`, { method: 'DELETE', token: admin });
   check('Xoá bài', del.status === 200 && !del.data.posts.some((p) => p.id === id));
-  const logs = await call('/admin/activity?limit=20', { token: admin });
-  check('Nhật ký ghi tạo / sửa / xoá bài', ['news.create', 'news.update', 'news.delete', 'news.landing.update', 'news.landing.reset'].every((a) => JSON.stringify(logs.data).includes(a)), short(logs.status));
+  const logs = await call('/admin/activity?limit=50', { token: admin });
+  check('Nhật ký ghi tạo / sửa / xoá bài', ['news.create', 'news.update', 'news.delete', 'news.layout.publish'].every((a) => JSON.stringify(logs.data).includes(a)), short(logs.status));
 } finally { await app.close(); }
 
 console.log(results.join('\n'));

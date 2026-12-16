@@ -1721,5 +1721,48 @@ if (!db.prepare('SELECT 1 FROM app_migrations WHERE name = ?').get(deleteTestOrd
     db.exec('ALTER TABLE doc_files ADD COLUMN parts INTEGER NOT NULL DEFAULT 0');
   }
 
+  // Bảng tin kéo thả (16/12/2026): các bản đã đăng và một bản nháp; tệp công khai cho khách tải, cắt phần 3 MB.
+  // Ảnh trong cuộc chat với nhân viên: riêng tư, chỉ khách giữ mã cuộc chat và nhân viên được giao mới xem được.
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS news_layouts (
+      id         INTEGER PRIMARY KEY AUTOINCREMENT,
+      kind       TEXT NOT NULL CHECK (kind IN ('live', 'draft')),
+      data       TEXT NOT NULL,
+      user_id    INTEGER REFERENCES users(id) ON DELETE SET NULL,
+      user_name  TEXT,
+      created_at TEXT NOT NULL DEFAULT (datetime('now'))
+    );
+    CREATE INDEX IF NOT EXISTS idx_news_layouts_kind ON news_layouts (kind, id);
+    CREATE TABLE IF NOT EXISTS news_files (
+      id         TEXT PRIMARY KEY,
+      file_name  TEXT NOT NULL,
+      mime       TEXT,
+      size       INTEGER NOT NULL,
+      parts      INTEGER NOT NULL,
+      sha256     TEXT,
+      ready      INTEGER NOT NULL DEFAULT 0,
+      created_at TEXT NOT NULL DEFAULT (datetime('now'))
+    );
+    CREATE TABLE IF NOT EXISTS news_file_parts (
+      file_id TEXT NOT NULL,
+      idx     INTEGER NOT NULL,
+      bytes   BLOB NOT NULL,
+      PRIMARY KEY (file_id, idx)
+    );
+    CREATE TABLE IF NOT EXISTS support_images (
+      id         INTEGER PRIMARY KEY AUTOINCREMENT,
+      thread_id  INTEGER NOT NULL REFERENCES support_threads(id) ON DELETE CASCADE,
+      mime       TEXT NOT NULL,
+      size       INTEGER NOT NULL,
+      bytes      BLOB NOT NULL,
+      created_at TEXT NOT NULL DEFAULT (datetime('now'))
+    );
+    CREATE INDEX IF NOT EXISTS idx_support_images_thread ON support_images (thread_id);
+    CREATE INDEX IF NOT EXISTS idx_support_images_created ON support_images (created_at);
+  `);
+  if (!db.prepare('PRAGMA table_info(support_messages)').all().some((c) => c.name === 'image_id')) {
+    db.exec('ALTER TABLE support_messages ADD COLUMN image_id INTEGER');
+  }
+
   db.prepare('INSERT OR IGNORE INTO app_migrations (name) VALUES (?)').run(SCHEMA_VERSION);
 }

@@ -6,6 +6,7 @@ import { useCart } from '../context/CartContext.jsx';
 import { useI18n } from '../i18n/index.jsx';
 import ProductImage from './ProductImage.jsx';
 import SupportChat from './SupportChat.jsx';
+import { Photo, PhotoButton, PhotoPreview, base64Of, usePhoto } from './ChatPhoto.jsx';
 
 const STORE_KEY = 'gao_chat';
 const MAX_KEEP = 30;          // số tin giữ lại trong phiên
@@ -19,6 +20,14 @@ const readHistory = () => {
     return Array.isArray(list) ? list.filter((m) => m && (m.role === 'user' || m.role === 'assistant') && typeof m.content === 'string').slice(-MAX_KEEP) : [];
   } catch { return []; }
 };
+
+/** Lưu trong phiên: chỉ giữ hai ảnh mới nhất, hết chỗ thì bỏ hẳn ảnh. */
+function saveHistory(messages) {
+  const list = messages.slice(-MAX_KEEP);
+  const photos = list.filter((m) => m.image).slice(-2);
+  const keep = (some) => JSON.stringify(list.map((m) => (m.image && !some.includes(m) ? { ...m, image: undefined, hadImage: true } : m)));
+  try { sessionStorage.setItem(STORE_KEY, keep(photos)); } catch { try { sessionStorage.setItem(STORE_KEY, keep([])); } catch { /* chặn lưu thì thôi */ } }
+}
 
 /** Món nằm trong đơn nháp trợ lý vừa lên (khách đã nói rõ loại và số lượng). */
 const draftItems = (products) => products.filter((p) => p.suggested_quantity > 0);
@@ -38,13 +47,14 @@ export default function ChatAssistant({ onClose, view = 'bot', onView, ask = nul
   const [busy, setBusy] = useState(false);
   const [added, setAdded] = useState(null);
   const [amounts, setAmounts] = useState({});      // số lượng khách chỉnh trên thẻ, theo "lượt-mã hàng"
+  const photo = usePhoto(t('chat.photoBad'));
   const staffView = view === 'staff';
   const listRef = useRef(null);
   const inputRef = useRef(null);
   const abortRef = useRef(null);
 
   useEffect(() => {
-    try { sessionStorage.setItem(STORE_KEY, JSON.stringify(messages.slice(-MAX_KEEP))); } catch { /* chặn lưu thì thôi */ }
+    saveHistory(messages);
     const list = listRef.current;
     if (!list) return;
     // Câu trả lời kèm nhiều thẻ hàng dài hơn khung: cuộn tới đầu câu để khách đọc lời tư vấn trước, không nhảy xuống cuối.
@@ -59,17 +69,20 @@ export default function ChatAssistant({ onClose, view = 'bot', onView, ask = nul
     return () => { window.removeEventListener('keydown', onKey); abortRef.current?.abort(); };
   }, [onClose]);
 
-  const send = async (raw) => {
+  const send = async (raw, image = '') => {
     const content = String(raw || '').trim().slice(0, MAX_CHARS);
-    if (!content || busy) return;
-    const next = [...messages, { role: 'user', content }];
+    if ((!content && !image) || busy) return;
+    const next = [...messages, { role: 'user', content, ...(image ? { image } : {}) }];
     setMessages(next);
     setText('');
+    if (image) photo.clear();
     setBusy(true);
     const controller = new AbortController();
     abortRef.current = controller;
     try {
-      const payload = next.slice(-MAX_SEND).map((m) => ({ role: m.role, content: m.content.slice(0, 2400) }));
+      const recent = next.slice(-MAX_SEND);
+      const photos = recent.filter((m) => m.image).slice(-2);
+      const payload = recent.map((m) => ({ role: m.role, content: (m.content || (photos.includes(m) ? '' : `[${t('chat.photoAlt')}]`)).slice(0, 2400), ...(photos.includes(m) ? { image: base64Of(m.image) } : {}) }));
       const r = await api.chat({ messages: payload, lang }, { signal: controller.signal });
       setMessages((cur) => [...cur, { role: 'assistant', content: r.reply || t('chat.error'), products: Array.isArray(r.products) ? r.products : [], draft: !!r.draft, handoff: !!r.handoff }]);
     } catch (err) {
@@ -112,9 +125,9 @@ export default function ChatAssistant({ onClose, view = 'bot', onView, ask = nul
   };
 
   const onKeyDown = (e) => {
-    if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); send(text); }
+    if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); send(text, photo.url); }
   };
-  const reset = () => { abortRef.current?.abort(); setBusy(false); setMessages([]); setAmounts({}); };
+  const reset = () => { abortRef.current?.abort(); setBusy(false); setMessages([]); setAmounts({}); photo.clear(); };
   const inCart = new Map(items.map((i) => [i.id, i.quantity]));
 
   return (
@@ -132,12 +145,13 @@ export default function ChatAssistant({ onClose, view = 'bot', onView, ask = nul
         {staffView ? `‹ ${t('chat.backToBot')}` : <>💬 {t('chat.staff')} ›</>}
       </button>
 
-      {staffView ? <SupportChat transcript={messages} /> : <>
+      {staffView ? <SupportChat transcript={messages} firstPhoto={photo.url || messages.slice(-6).findLast((m) => m.image)?.image || ''} /> : <>
       <div className="chat-list" ref={listRef} aria-live="polite">
         <div className="chat-msg bot"><p>{t('chat.hello')}</p></div>
         {messages.map((m, i) => (
           <div key={i} className={`chat-msg ${m.role === 'user' ? 'me' : 'bot'}`}>
-            <p>{m.content}</p>
+            {m.image && <Photo src={m.image} />}
+            {(m.content || m.hadImage) && <p>{m.content || `[${t('chat.photoAlt')}]`}</p>}
             {m.products?.length > 0 && (
               <div className="chat-products">
                 {m.products.map((p) => {
@@ -188,12 +202,14 @@ export default function ChatAssistant({ onClose, view = 'bot', onView, ask = nul
         )}
       </div>
 
-      <form className="chat-form" onSubmit={(e) => { e.preventDefault(); send(text); }}>
+      <PhotoPreview photo={photo} />
+      <form className="chat-form" onSubmit={(e) => { e.preventDefault(); send(text, photo.url); }} onPaste={photo.onPaste}>
+        <PhotoButton photo={photo} />
         <textarea
           ref={inputRef} rows={1} value={text} maxLength={MAX_CHARS} placeholder={t('chat.placeholder')}
           aria-label={t('chat.placeholder')} onChange={(e) => setText(e.target.value)} onKeyDown={onKeyDown}
         />
-        <button type="submit" className="chat-send" disabled={busy || !text.trim()} aria-label={t('chat.send')}>
+        <button type="submit" className="chat-send" disabled={busy || photo.busy || (!text.trim() && !photo.url)} aria-label={t('chat.send')}>
           <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M3 11.5 21 3l-8.5 18-2-7.5z" fill="currentColor" /></svg>
         </button>
       </form>

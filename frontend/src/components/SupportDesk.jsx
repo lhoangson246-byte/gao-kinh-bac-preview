@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { api } from '../api';
 import { playChime } from './OrderAlerts.jsx';
+import { Photo, PhotoButton, PhotoPreview, base64Of, usePhoto } from './ChatPhoto.jsx';
 
 const POLL_MS = 5000;              // tin chưa đọc, khi trang đang mở trước mắt
 const HIDDEN_POLL_MS = 20_000;     // tab đang ẩn: vẫn hỏi để kêu chuông
@@ -35,6 +36,7 @@ export default function SupportDesk() {
   const [drafts, setDrafts] = useState({});                // câu đang gõ dở, theo từng khách
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const photo = usePhoto('Chưa đọc được ảnh này. Chọn ảnh JPG, PNG hoặc WEBP.');
   const [notice, setNotice] = useState(null);              // thanh báo trên điện thoại
   const [params, setParams] = useSearchParams();
   const rootRef = useRef(null);
@@ -46,6 +48,9 @@ export default function SupportDesk() {
   state.current = { open, activeId, drafts };
   activeRef.current = activeId;
   const text = drafts[activeId] || '';
+
+  // Đổi sang khách khác thì bỏ ảnh đang chọn, tránh gửi nhầm người.
+  useEffect(() => { photo.clear(); }, [activeId]);
 
   const show = useCallback((id) => {
     setNotice(null); setOpen(true); setActiveId(id); setError('');
@@ -141,10 +146,11 @@ export default function SupportDesk() {
   const reply = async () => {
     const message = text.trim();
     const id = activeId;
-    if (!message || busy) return;
+    if ((!message && !photo.url) || busy) return;
     setBusy(true); setError('');
     try {
-      receive(id, await api.adminSupportReply(id, message, lastId.current));
+      receive(id, await api.adminSupportReply(id, message, lastId.current, photo.url ? base64Of(photo.url) : undefined));
+      photo.clear();
       setDrafts((cur) => ({ ...cur, [id]: '' }));
       setUnread((cur) => cur.filter((t) => t.id !== id));
     } catch (err) { setError(err.message); } finally { setBusy(false); }
@@ -219,19 +225,22 @@ export default function SupportDesk() {
                   </details>
                 ) : (
                   <div key={m.id} className={`desk-msg ${m.sender}`}>
-                    <p>{m.body}</p>
+                    {m.image_id && <Photo src={api.adminSupportImageUrl(activeId, m.image_id)} />}
+                    {m.body && <p>{m.body}</p>}
                     <small>{m.sender === 'staff' && m.staff_name ? `${m.staff_name} · ` : ''}{when(m.created_at)}</small>
                   </div>
                 )))}
                 {thread?.status === 'closed' && <p className="desk-empty">Đã đánh dấu xong. Trả lời tiếp thì cuộc chat mở lại.</p>}
               </div>
-              <form onSubmit={(e) => { e.preventDefault(); reply(); }}>
+              <PhotoPreview photo={photo} />
+              <form onSubmit={(e) => { e.preventDefault(); reply(); }} onPaste={photo.onPaste}>
+                <PhotoButton photo={photo} />
                 <textarea
                   rows={2} value={text} maxLength={MAX_CHARS} placeholder="Trả lời khách…" aria-label="Trả lời khách" onFocus={markRead}
                   onChange={(e) => setDrafts((cur) => ({ ...cur, [activeId]: e.target.value }))}
                   onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); reply(); } }}
                 />
-                <button type="submit" className="btn btn-primary" disabled={busy || !text.trim()}>{busy ? 'Đang gửi' : 'Gửi'}</button>
+                <button type="submit" className="btn btn-primary" disabled={busy || photo.busy || (!text.trim() && !photo.url)}>{busy ? 'Đang gửi' : 'Gửi'}</button>
               </form>
             </>
           )}

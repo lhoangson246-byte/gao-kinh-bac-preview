@@ -10,8 +10,12 @@ import { createHash, randomBytes } from 'node:crypto';
 import db from './db.js';
 import { HttpError, cleanText, normalizePhone } from './validate.js';
 import { limitSetting } from './abuse.js';
+import { readChatImage } from './chat-image.js';
 
-export const SUPPORT_LIMITS = { body: 1000, context: 4000, name: 60, messagesPerThread: 500, page: 100 };
+export const SUPPORT_LIMITS = { body: 1000, context: 4000, name: 60, messagesPerThread: 500, page: 100, imagesPerThread: 40 };
+/** Cầu dao ảnh: số ảnh khách gửi trong 10 phút trên toàn hệ thống, và tổng dung lượng ảnh chat. */
+const IMAGES_PER_10M = limitSetting('SUPPORT_IMAGES_PER_10M', 60, 2000);
+const IMAGES_TOTAL_BYTES = limitSetting('SUPPORT_IMAGES_TOTAL_MB', 500, 5000) * 1024 * 1024;
 /** Cầu dao toàn hệ thống: quá nhiều cuộc chat mới trong 10 phút (bot xoay IP) thì tạm dừng nhận thêm. */
 const NEW_THREADS_PER_10M = limitSetting('SUPPORT_THREADS_PER_10M', 30, 1000);
 const TOKEN = /^[a-f0-9]{48}$/;
@@ -25,10 +29,17 @@ export function cleanMessage(value, max = SUPPORT_LIMITS.body) {
   return text;
 }
 
-/** Thêm một tin và cập nhật mốc của cuộc chat. Gọi trong transaction. */
-function insertMessage(threadId, { sender, body, staff = null }) {
-  const id = Number(db.prepare('INSERT INTO support_messages (thread_id, sender, staff_id, staff_name, body) VALUES (?, ?, ?, ?, ?)')
-    .run(threadId, sender, staff?.id ?? null, staff?.full_name ?? null, body).lastInsertRowid);
+/** Thêm một tin (có thể kèm ảnh đã kiểm tra) và cập nhật mốc của cuộc chat. Gọi trong transaction. */
+function insertMessage(threadId, { sender, body, staff = null, image = null }) {
+  let imageId = null;
+  if (image) {
+    if (db.prepare('SELECT COUNT(*) AS n FROM support_images WHERE thread_id = ?').get(threadId).n >= SUPPORT_LIMITS.imagesPerThread) throw new HttpError(400, 'Cuộc trò chuyện này đã đủ số ảnh. Mình gửi tiếp bằng chữ giúp em ạ.');
+    if (sender === 'customer' && db.prepare("SELECT COUNT(*) AS n FROM support_images WHERE created_at > datetime('now', '-10 minutes')").get().n >= IMAGES_PER_10M) throw new HttpError(429, 'Đang có nhiều ảnh gửi tới. Mình thử lại sau ít phút giúp em ạ.');
+    if (Number(db.prepare('SELECT COALESCE(SUM(size), 0) AS n FROM support_images').get().n) + image.bytes.length > IMAGES_TOTAL_BYTES) throw new HttpError(400, 'Hiện chưa nhận thêm ảnh được. Mình gửi tiếp bằng chữ giúp em ạ.');
+    imageId = Number(db.prepare('INSERT INTO support_images (thread_id, mime, size, bytes) VALUES (?, ?, ?, ?)').run(threadId, image.mime, image.bytes.length, image.bytes).lastInsertRowid);
+  }
+  const id = Number(db.prepare('INSERT INTO support_messages (thread_id, sender, staff_id, staff_name, body, image_id) VALUES (?, ?, ?, ?, ?, ?)')
+    .run(threadId, sender, staff?.id ?? null, staff?.full_name ?? null, body, imageId).lastInsertRowid);
   if (sender === 'customer') {
     // Khách nhắn vào cuộc chat đã đóng thì mở lại.
     db.prepare("UPDATE support_threads SET last_message_id = ?, last_customer_id = ?, status = 'open', updated_at = datetime('now') WHERE id = ?").run(id, id, threadId);
@@ -40,21 +51,29 @@ function insertMessage(threadId, { sender, body, staff = null }) {
 }
 
 export const readMessages = (threadId, after = 0) => db.prepare(`
-  SELECT id, sender, staff_name, body, created_at FROM (
-    SELECT id, sender, staff_name, body, created_at FROM support_messages WHERE thread_id = ? AND id > ? ORDER BY id DESC LIMIT ?
+  SELECT id, sender, staff_name, body, image_id, created_at FROM (
+    SELECT id, sender, staff_name, body, image_id, created_at FROM support_messages WHERE thread_id = ? AND id > ? ORDER BY id DESC LIMIT ?
   ) ORDER BY id
 `).all(threadId, after, SUPPORT_LIMITS.page);
 
+/** Ảnh của đúng cuộc chat; gọi sau khi đã kiểm tra người xem có quyền vào cuộc chat đó. */
+export function readImage(threadId, imageId) {
+  const row = db.prepare('SELECT mime, bytes FROM support_images WHERE id = ? AND thread_id = ?').get(imageId, threadId);
+  if (!row) throw new HttpError(404, 'Không tìm thấy ảnh.');
+  return { mime: row.mime, bytes: Buffer.from(row.bytes) };
+}
+
 /* ---------- Phía khách ---------- */
 
-export function openThread({ name, phone, message, context }) {
+export function openThread({ name, phone, message, context, image: rawImage }) {
   const errors = {};
   const customerName = cleanText(name, SUPPORT_LIMITS.name);
   if (!customerName || customerName.length < 2) errors.name = 'Mình cho em xin tên để nhân viên tiện xưng hô ạ.';
   const customerPhone = phone ? normalizePhone(phone) : '';
   if (phone && !customerPhone) errors.phone = 'Số điện thoại chưa đúng.';
   const body = cleanMessage(message);
-  if (!body) errors.message = 'Mình nhập câu hỏi giúp em ạ.';
+  const image = readChatImage(rawImage);
+  if (!body && !image) errors.message = 'Mình nhập câu hỏi giúp em ạ.';
   if (Object.keys(errors).length) throw new HttpError(400, 'Mình kiểm tra lại thông tin giúp em ạ.', errors);
   const shared = cleanMessage(context, SUPPORT_LIMITS.context);
 
@@ -68,7 +87,7 @@ export function openThread({ name, phone, message, context }) {
     const threadId = Number(db.prepare('INSERT INTO support_threads (token_hash, customer_name, customer_phone) VALUES (?, ?, ?)')
       .run(hash(token), customerName, customerPhone || null).lastInsertRowid);
     if (shared) insertMessage(threadId, { sender: 'context', body: shared });
-    insertMessage(threadId, { sender: 'customer', body });
+    insertMessage(threadId, { sender: 'customer', body, image });
     return threadId;
   })();
   return { id, token };
@@ -85,16 +104,17 @@ export function customerThread(id, token) {
  * Khách gửi thêm tin. Trả { id, notify }: notify = false khi khách vừa nhắn trong vòng một phút mà chưa ai đọc,
  * để gõ liền nhiều tin không làm điện thoại nhân viên kêu liên tục.
  */
-export function addCustomerMessage(id, token, message) {
+export function addCustomerMessage(id, token, message, rawImage) {
   const body = cleanMessage(message);
-  if (!body) throw new HttpError(400, 'Mình nhập tin nhắn giúp em ạ.');
+  const image = readChatImage(rawImage);
+  if (!body && !image) throw new HttpError(400, 'Mình nhập tin nhắn giúp em ạ.');
   return db.transaction(() => {
     const thread = customerThread(id, token);
     const total = db.prepare('SELECT COUNT(*) AS n FROM support_messages WHERE thread_id = ?').get(id).n;
     if (total >= SUPPORT_LIMITS.messagesPerThread) throw new HttpError(400, 'Cuộc trò chuyện đã quá dài. Mình bắt đầu cuộc mới giúp em ạ.');
     const waiting = thread.last_customer_id > thread.staff_read_id
       && db.prepare("SELECT 1 AS hit FROM support_messages WHERE id = ? AND created_at > datetime('now', '-60 seconds')").get(thread.last_customer_id);
-    return { id: insertMessage(id, { sender: 'customer', body }), notify: !waiting };
+    return { id: insertMessage(id, { sender: 'customer', body, image }), notify: !waiting };
   })();
 }
 
@@ -107,7 +127,7 @@ export function customerSync(id, token, after) {
 /* ---------- Phía nhân viên ---------- */
 
 const THREAD_COLUMNS = `t.id, t.customer_name, t.customer_phone, t.status, t.last_message_id, t.last_customer_id, t.staff_read_id, t.created_at, t.updated_at,
-  (SELECT body FROM support_messages m WHERE m.id = t.last_message_id) AS last_body,
+  (SELECT CASE WHEN m.body = '' THEN '📷 Hình ảnh' ELSE m.body END FROM support_messages m WHERE m.id = t.last_message_id) AS last_body,
   (SELECT sender FROM support_messages m WHERE m.id = t.last_message_id) AS last_sender,
   (SELECT COUNT(*) FROM support_messages m WHERE m.thread_id = t.id AND m.sender = 'customer' AND m.id > t.staff_read_id) AS unread`;
 const view = (row) => ({ ...row, last_body: String(row.last_body || '').slice(0, 140) });
@@ -128,14 +148,15 @@ export function staffThread(id) {
   return view(row);
 }
 
-export function addStaffMessage(id, staff, message) {
+export function addStaffMessage(id, staff, message, rawImage) {
   const body = cleanMessage(message);
-  if (!body) throw new HttpError(400, 'Nhập nội dung trả lời.');
+  const image = readChatImage(rawImage);
+  if (!body && !image) throw new HttpError(400, 'Nhập nội dung trả lời.');
   return db.transaction(() => {
     const thread = db.prepare('SELECT status FROM support_threads WHERE id = ?').get(id);
     if (!thread) throw new HttpError(404, 'Không tìm thấy cuộc trò chuyện.');
     if (thread.status !== 'open') db.prepare("UPDATE support_threads SET status = 'open' WHERE id = ?").run(id);
-    return insertMessage(id, { sender: 'staff', body, staff });
+    return insertMessage(id, { sender: 'staff', body, staff, image });
   })();
 }
 

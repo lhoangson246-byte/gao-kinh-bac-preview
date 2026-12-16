@@ -33,6 +33,8 @@ export const newPassword = z.string().min(8, 'Mật khẩu tối thiểu 8 ký t
 export const adminPassword = newPassword.refine((v) => v.length >= 12, 'Mật khẩu quản trị tối thiểu 12 ký tự.');
 const loginPassword = z.string().min(1).refine((v) => Buffer.byteLength(v, 'utf8') <= 72);
 const name = text(LIMITS.name);
+// Ảnh trong khung chat: base64, trình duyệt đã thu nhỏ; ruột ảnh kiểm tra lại trong chat-image.js.
+const chatImage = z.string().max(1_000_000).regex(/^[A-Za-z0-9+/]+={0,2}$/);
 const phone = optionalText(LIMITS.phone);
 const note = optionalText(LIMITS.note);
 const line = obj({ product_id: id, quantity: integer(1, LIMITS.quantityPerLine) });
@@ -414,12 +416,14 @@ add('closing', 'POST', /^\/?$/, obj({
 }));
 // Chat với nhân viên (14/12/2026). Mã bí mật của khách nằm trong thân yêu cầu.
 const supportRef = { id, token: z.string().regex(/^[a-f0-9]{48}$/) };
-add('support', 'POST', /^\/threads\/?$/, obj({ name: text(120), phone: optionalText(LIMITS.phone), message: text(1000), context: optionalText(4000) }));
-add('support', 'POST', /^\/messages\/?$/, obj({ ...supportRef, message: text(1000), after: integer(0).optional() }));
+add('support', 'POST', /^\/threads\/?$/, obj({ name: text(120), phone: optionalText(LIMITS.phone), message: text(1000), context: optionalText(4000), image: chatImage.optional() }));
+add('support', 'POST', /^\/messages\/?$/, obj({ ...supportRef, message: text(1000), after: integer(0).optional(), image: chatImage.optional() }));
+add('support', 'POST', /^\/image\/?$/, obj({ ...supportRef, image_id: id }));
+add('support-admin', 'GET', /^\/threads\/\d+\/images\/\d+\/?$/);
 add('support', 'POST', /^\/sync\/?$/, obj({ ...supportRef, after: integer(0).optional() }));
 add('support-admin', 'GET', /^\/(unread|threads)\/?$/);
 add('support-admin', 'GET', /^\/threads\/\d+\/?$/, empty, obj({ after: integer(0).optional() }));
-add('support-admin', 'POST', /^\/threads\/\d+\/messages\/?$/, obj({ message: text(1000), after: integer(0).optional() }));
+add('support-admin', 'POST', /^\/threads\/\d+\/messages\/?$/, obj({ message: text(1000), after: integer(0).optional(), image: chatImage.optional() }));
 add('support-admin', 'POST', /^\/threads\/\d+\/read\/?$/, obj({ up_to: integer(0) }));
 add('support-admin', 'POST', /^\/threads\/\d+\/status\/?$/, obj({ status: z.enum(['open', 'closed']) }));
 // Bảng tin (13/12/2026): khách chỉ đọc; quản trị viên viết bài. Nội dung kiểm tra thêm trong news.js.
@@ -434,24 +438,17 @@ add('news-admin', 'GET', /^\/?$/);
 add('news-admin', 'POST', /^\/?$/, obj(newsPost));
 add('news-admin', 'PUT', /^\/\d+\/?$/, obj(newsPost).partial());
 add('news-admin', 'DELETE', /^\/\d+\/?$/);
-// Trang đầu bảng tin (14/12/2026): cắt độ dài, kiểm tra ảnh, bỏ dòng trống làm thêm trong news-landing.js.
-const imageField = text(LIMITS.imageUrl).optional();
-const landingItems = (shape, max) => z.array(obj(Object.fromEntries(shape.map((key) => [key, key === 'image_url' ? imageField : text(600).optional()])))).max(max);
-add('news-admin', 'GET', /^\/landing\/?$/);
-add('news-admin', 'DELETE', /^\/landing\/?$/);
-add('news-admin', 'PUT', /^\/landing\/?$/, obj({
-  seo: obj({ title: text(300), description: text(600) }),
-  hero: obj({ title: text(200), subtitle: text(400), text: text(1000), note: text(400), image_url: imageField }),
-  stats: obj({ items: landingItems(['icon', 'value', 'label', 'note'], 6) }),
-  partners: obj({ title: text(200), text: text(600), items: landingItems(['name', 'note', 'image_url'], 20) }),
-  customers: obj({ title: text(200), text: text(600), items: landingItems(['name', 'kind', 'image_url'], 60) }),
-  sectors: obj({ title: text(200), items: landingItems(['art', 'title', 'text', 'image_url'], 9) }),
-  prices: obj({ title: text(200), text: text(600), wholesale: text(600), count: integer(3, 30) }),
-  reasons: obj({ title: text(200), items: landingItems(['art', 'title', 'text'], 10) }),
-  posts: obj({ title: text(200) }),
-  cta: obj({ title: text(300), text: text(1000), image_url: imageField }),
-  hidden: z.array(z.enum(['stats', 'partners', 'customers', 'sectors', 'prices', 'reasons', 'posts', 'cta'])).max(8),
-}));
+// Trang đầu bảng tin dạng cây phần tử (16/12/2026): từng phần tử được lọc trong news-layout.js.
+const layoutBody = obj({ layout: obj({ seo: obj({ title: text(300), description: text(600) }), nodes: z.array(z.unknown()).max(80) }) });
+add('news-admin', 'GET', /^\/layout\/?$/);
+add('news-admin', 'GET', /^\/layout\/original\/?$/);
+add('news-admin', 'GET', /^\/layout\/versions\/\d+\/?$/);
+add('news-admin', 'PUT', /^\/layout\/draft\/?$/, layoutBody);
+add('news-admin', 'DELETE', /^\/layout\/draft\/?$/);
+add('news-admin', 'POST', /^\/layout\/publish\/?$/, layoutBody);
+add('news-admin', 'POST', /^\/files\/?$/, obj({ file_name: text(300), size: integer(1, 50 * 1024 * 1024) }));
+add('news-admin', 'POST', /^\/files\/[a-f0-9]{32}\/finish\/?$/);
+add('news', 'GET', /^\/files\/[a-f0-9]{32}(\/\d{1,2})?\/?$/);
 // Giấy tờ nội bộ (14/12/2026): khung dữ liệu ở đây, làm sạch từng ô trong doc-templates.js. Tải tệp lên (POST /files) gửi
 // thẳng nội dung tệp nên kiểm tra riêng trong routes/documents.js.
 const docRun = obj({ s: z.string().max(6000).optional(), f: z.string().max(20).optional(), b: z.boolean().optional(), i: z.boolean().optional(), u: z.boolean().optional() });
@@ -498,7 +495,7 @@ add('documents', 'DELETE', docForm);
 add('documents', 'GET', /^\/source\/[^/]+\/?$/);
 // Khung chat tư vấn: lịch sử ngắn, giới hạn độ dài; độ dài câu hỏi cuối kiểm tra thêm trong routes/chat.js.
 add('chat', 'POST', /^\/?$/, obj({
-  messages: z.array(obj({ role: z.enum(['user', 'assistant']), content: text(2400) })).min(1).max(30),
+  messages: z.array(obj({ role: z.enum(['user', 'assistant']), content: text(2400), image: chatImage.optional() })).min(1).max(30),
   lang: z.enum(['vi', 'en', 'zh']).optional(),
 }));
 

@@ -71,7 +71,7 @@ const authLimiter = rateLimit({ ...limiterOptions, windowMs: 15 * 60 * 1000, lim
 // Giới hạn rộng cho phần còn lại, đủ thoải mái cho người dùng bình thường.
 // Chat với nhân viên hỏi tin mới vài giây một lần nên đếm riêng: nhiều máy quản trị dùng chung mạng cửa hàng không
 // được làm cạn lượt của các chức năng khác.
-const isSupportPoll = (req) => /^\/(admin\/support|support\/sync)(\/|$)/i.test(req.path);
+const isSupportPoll = (req) => /^\/(admin\/support|support\/(sync|image))(\/|$)/i.test(req.path);
 const apiLimiter = rateLimit({ ...limiterOptions, windowMs: 15 * 60 * 1000, limit: 600, skip: isSupportPoll });
 const supportPollLimiter = rateLimit({ ...limiterOptions, windowMs: 15 * 60 * 1000, limit: 4000, skip: (req) => !isSupportPoll(req) });
 // Chặn việc tạo đơn hàng liên tục bất thường.
@@ -94,6 +94,9 @@ app.use('/api/auth/password', authLimiter);
 app.use('/api', imageRoutes);
 // Văn bản dài ở mục Giấy tờ (hợp đồng, bảng nhập từ Word / Excel) lớn hơn mức chung.
 app.use('/api/admin/documents', express.json({ limit: '1mb' }));
+// Bố cục bảng tin (cây phần tử), và ảnh khách gửi trong khung chat (đã thu nhỏ ở trình duyệt, gửi dạng base64).
+app.use('/api/admin/news', express.json({ limit: '1mb' }));
+app.use(['/api/chat', '/api/support', '/api/admin/support'], express.json({ limit: '2mb' }));
 app.use(express.json({ limit: '100kb' }));
 // Keep one account protected even when attempts arrive from different IPs.
 const accountLimiter = rateLimit({

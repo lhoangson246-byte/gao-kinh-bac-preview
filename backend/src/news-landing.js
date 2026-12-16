@@ -2,12 +2,12 @@
  * Trang đầu Bảng tin (/bang-tin) theo thiết kế 14/12/2026: khung giới thiệu, dải con số, đối tác, khách hàng,
  * nhóm gạo chuyên dụng, giá hôm nay, lý do chọn, khung mời chat với Bé Gạo.
  *
- * Mọi chữ, số, ảnh sửa được ở Quản trị → Bảng tin → Trang bảng tin, lưu thành JSON trong app_settings
- * (khoá news_landing). Chưa sửa gì thì dùng nội dung mặc định bên dưới — do chủ cửa hàng cung cấp ngày 14/12/2026.
+ * Từ 16/12/2026 trang được sửa bằng trình thiết kế kéo thả (news-layout.js). File này chỉ còn giữ nội dung ban đầu và đọc
+ * bản đã sửa theo đầu mục trước đó (app_settings, khoá news_landing) để chuyển sang cây phần tử.
  * Số điện thoại / Zalo KHÔNG nằm ở đây: luôn lấy từ Cài đặt cửa hàng để chỉ phải đổi một chỗ.
  */
 import db from './db.js';
-import { HttpError, cleanImageUrl } from './validate.js';
+import { cleanImageUrl } from './validate.js';
 
 const KEY = 'news_landing';
 export const STAT_ICONS = ['years', 'partners', 'truck', 'clock', 'rice', 'star'];
@@ -155,14 +155,3 @@ export function readLanding() {
   if (!value) return { ...normalizeLanding(DEFAULT_LANDING), customized: false };
   try { return { ...normalizeLanding(JSON.parse(value)), customized: true }; } catch { return { ...normalizeLanding(DEFAULT_LANDING), customized: false }; }
 }
-
-export function saveLanding(input) {
-  const errors = {};
-  const landing = normalizeLanding(input, errors);
-  if (Object.keys(errors).length) throw new HttpError(400, 'Có mục chưa hợp lệ, xem dòng báo đỏ.', errors);
-  db.prepare(`INSERT INTO app_settings (key, value, updated_at) VALUES (?, ?, datetime('now'))
-              ON CONFLICT (key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at`).run(KEY, JSON.stringify(landing));
-  return landing;
-}
-
-export const resetLanding = () => db.prepare('DELETE FROM app_settings WHERE key = ?').run(KEY).changes;

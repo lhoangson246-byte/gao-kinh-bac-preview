@@ -2118,12 +2118,12 @@ Bảng chấm công mở lúc 16h00 thay cho 17h00, vẫn đóng lúc 24h00 cùn
 ## Trang Bảng tin theo thiết kế mới (14/12/2026)
 
 - `/bang-tin` là trang giới thiệu theo mẫu chủ cửa hàng gửi: đầu trang, dải con số, đối tác, khách hàng (tách riêng, cuộn ngang), gạo chuyên dụng, giá gạo hôm nay, lý do chọn, bài viết, khung mời chat. Trang chuyên mục, bảng giá và bài viết dùng chung thanh mục và khung mời chat.
-- **Sửa nội dung**: Quản trị → Bảng tin → *Trang bảng tin*. Sửa chữ, con số, ảnh; thêm, xoá, đổi thứ tự đối tác, khách hàng, nhóm gạo, lý do; ẩn từng phần; dùng lại nội dung ban đầu. Chỉ quản trị viên, có ghi nhật ký (`news.landing.update`, `news.landing.reset`).
-- Lưu ở `app_settings` khoá `news_landing`, không thêm bảng. Nội dung ban đầu và kiểm tra dữ liệu: `backend/src/news-landing.js`. API: `GET/PUT/DELETE /api/admin/news/landing`.
+- **Sửa nội dung**: đã thay bằng trình thiết kế kéo thả, xem mục "Bảng tin kéo thả, ảnh trong khung chat (16/12/2026)".
+- Nội dung mẫu ban đầu: `backend/src/news-landing.js`. Bản cũ lưu ở `app_settings` khoá `news_landing` được chuyển sang bố cục mới khi mở trình thiết kế; API `/api/admin/news/landing` đã bỏ.
 - Số điện thoại và Zalo lấy từ Cài đặt cửa hàng. Giá lấy theo giá bán lẻ trên web; **không hiện giá buôn**. Hỏi giá buôn thì Bé Gạo cho xem giá web rồi mời chat với nhân viên.
 - Ô "Hỏi Bé Gạo" gửi sự kiện `gao:ask` (`{ text, view }`), `Mascot.jsx` mở khung chat và gửi câu hỏi.
 - Hình kho, xe, bàn ăn là hình vẽ (`NewsArt.jsx`); tải ảnh thật lên thì ảnh thật thay thế.
-- `backend/src/seo.js` dựng sẵn cùng nội dung cho Google. Sửa bố cục ở `NewsLanding.jsx` thì sửa cả `landingPage` trong `seo.js`.
+- `backend/src/seo.js` dựng sẵn cùng nội dung cho Google.
 - Kiểm tra: `node test/news.mjs`, `node test/chat.mjs` (thêm `TEST_TURSO=1` để chạy qua Turso giả).
 
 ## Banner và liên hệ chuyển sang CẬP NHẬT, thêm email (14/12/2026)
@@ -2161,6 +2161,18 @@ Bảng chấm công mở lúc 16h00 thay cho 17h00, vẫn đóng lúc 24h00 cùn
 - **Tệp Word / Excel** dưới 50 MB: lưu ở "Giấy tờ đã tải lên", hoặc lấy nội dung thành biểu mẫu sửa được. Vercel giới hạn khoảng 4,5 MB mỗi lần gửi nên tệp lớn chia phần 3 MB (`doc_uploads`, `doc_file_parts`); tổng dung lượng tối đa 2 GB. Server kiểm tra ruột tệp, không tin đuôi tệp; tệp Office luôn tải về chứ không mở trong trang.
 - **Giới hạn:** `.doc` / `.xls` đời cũ chỉ lưu và tải về. Không lấy hình và khung chữ trong Word. Công thức Excel lấy vào là kết quả, không phải công thức. Ô gộp được tách ra.
 - Schema `2026-12-16-v1`. Kiểm thử: `npm run test:documents`.
+
+## Bảng tin kéo thả, ảnh trong khung chat (16/12/2026)
+
+- **Trình thiết kế** `/quan-tri/bang-tin` (`NewsBuilder.jsx`, chỉ quản trị viên). Mở từ Quản trị → Bảng tin → "Mở trình thiết kế", hoặc nút "Sửa trang này" trên `/bang-tin`. Bấm vào chữ để sửa tại chỗ, kéo phần tử từ thanh bên thả vào trang, hoàn tác / làm lại. Nút "Thiết kế / Xem thử" và ba cỡ màn hình.
+- **Bản nháp** tự lưu sau 2 giây, khách không thấy. Bấm "Đăng lên web" thì trang mới đổi. Giữ 20 bản đã đăng để lấy lại; có ghi nhật ký (`news.layout.publish`).
+- **Cấu trúc trang** là cây phần tử `{ id, t, s, p, x, c }`: loại, kiểu dáng, thuộc tính, chữ, phần tử con. Bảng kiểu dáng nằm ở ba nơi, thêm kiểu mới phải sửa cả ba: `backend/src/news-layout.js`, `frontend/src/components/news/layout.js`, `frontend/src/styles/news-elements.css`. Máy chủ kiểm tra từng phần tử và không nhận HTML.
+- **Ảnh và tệp trên Bảng tin**: mỗi tệp tối đa 20 MB, tổng 500 MB, gửi theo phần 3 MB (`news_files`, `news_file_parts`). Tệp trên Bảng tin **ai cũng tải được**, không đưa giấy tờ nội bộ lên đây.
+- **Điện thoại** giữ cách xếp của máy tính, thu nhỏ theo bề ngang (container query). Hàng có nhiều thẻ thì vuốt ngang.
+- `seo.js` dựng sẵn trang từ cùng cây phần tử cho Google (HTML tạo trong `news-layout.js`). Thêm loại phần tử mới thì sửa cả `Elements.jsx` và phần dựng HTML trong `news-layout.js`.
+- **Ảnh trong khung chat** (`ChatPhoto.jsx`, `chat-image.js`): khách gửi ảnh cho Bé Gạo và cho nhân viên, nhân viên gửi ảnh lại được. Ảnh thu nhỏ trên máy khách trước khi gửi, tối đa 700 KB; 40 ảnh mỗi cuộc chat, 60 ảnh khách mỗi 10 phút, tổng 500 MB (`support_images`). Ảnh chat chỉ người trong cuộc chat và nhân viên xem được.
+- Bé Gạo chỉ hiểu nội dung ảnh khi có `ANTHROPIC_API_KEY`. Chưa có thì Bé Gạo mời khách chuyển ảnh cho nhân viên, ảnh được đính sẵn. Phần đọc ảnh chưa thử với khoá thật.
+- Schema `2026-12-16-v2`. Kiểm thử: `test/news.mjs`, `test/chat.mjs`, `test/support.mjs` trong `backend` (thêm `TEST_TURSO=1` để chạy qua Turso giả).
 
 ## Tự kiểm tra an toàn
 

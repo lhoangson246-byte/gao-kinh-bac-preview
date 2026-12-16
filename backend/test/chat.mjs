@@ -178,7 +178,30 @@ try {
   script = () => 'Dạ giá sỉ để nhân viên báo mình ạ. [[nhanvien]]';
   const staff = await talk(call, 'giá sỉ?');
   check('AI: [[nhanvien]] → hiện nút chat nhân viên, không lộ mã ra chữ', staff.handoff === true && !/nhanvien/.test(staff.reply), short(staff));
+
+  /* Khách gửi ảnh (16/12/2026) */
+  const image = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
+  const send = (messages) => call('/chat', { method: 'POST', body: { lang: 'vi', messages } });
+  script = () => 'Dạ hạt trong ảnh dài và trong ạ.';
+  const looked = await send([
+    { role: 'user', content: 'ảnh 1', image }, { role: 'assistant', content: 'dạ' }, { role: 'user', content: '', image }, { role: 'assistant', content: 'dạ' }, { role: 'user', content: 'gạo này là gì', image },
+  ]);
+  const turns = seen.at(-1).body.messages;
+  const pictures = turns.flatMap((m) => (Array.isArray(m.content) ? m.content.filter((b) => b.type === 'image') : []));
+  check('AI: ảnh gửi kèm đúng dạng, chỉ hai ảnh mới nhất', looked.data.mode === 'ai' && pictures.length === 2 && turns[0].content === 'ảnh 1' && turns.at(-1).content[0].source.media_type === 'image/png' && turns.at(-1).content[0].source.data === image && turns.at(-1).content.at(-1).text === 'gạo này là gì', short(turns));
+  check('AI: tệp giả ảnh bị từ chối; trợ lý không được kèm ảnh', (await send([{ role: 'user', content: 'x', image: Buffer.from('khong phai anh').toString('base64') }])).status === 400
+    && (await send([{ role: 'user', content: 'a' }, { role: 'assistant', content: 'b', image }, { role: 'user', content: 'c' }])).status === 200 && seen.at(-1).body.messages.every((m) => typeof m.content === 'string'));
 } finally { await app.close(); fake.close(); }
+
+/* ---------- 4. Chưa bật AI mà khách gửi ảnh ---------- */
+app = await fixture({ ANTHROPIC_API_KEY: '', CHAT_MODEL: '' });
+try {
+  const image = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
+  const sendPhoto = (lang) => app.call('/chat', { method: 'POST', body: { lang, messages: [{ role: 'user', content: '', image }] } });
+  const basic = await sendPhoto('vi');
+  check('Chưa bật AI: nhận ảnh, nói thật và mời chuyển cho nhân viên', basic.status === 200 && basic.data.mode === 'basic' && basic.data.handoff === true && /nhân viên/.test(basic.data.reply), short(basic.data));
+  check('Câu trả lời theo ngôn ngữ của khách', /staff/.test((await sendPhoto('en')).data.reply) && /店员/.test((await sendPhoto('zh')).data.reply));
+} finally { await app.close(); }
 
 console.log(results.join('\n'));
 const failed = results.filter((r) => r.startsWith('FAIL')).length;

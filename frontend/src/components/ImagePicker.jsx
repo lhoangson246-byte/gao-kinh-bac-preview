@@ -1,75 +1,11 @@
 import { useEffect, useRef, useState } from 'react';
 import { api, formatDateTime } from '../api';
+import { shrink } from '../image-shrink.js';
+
+export { shrink };
 
 /** Cạnh dài nhất sau khi thu nhỏ. Đủ nét cho thẻ sản phẩm và trang chi tiết. */
 const MAX_EDGE = 1200;
-const JPEG_QUALITY = 0.82;
-
-/**
- * Mở tệp ảnh ra thành thứ vẽ được lên canvas.
- *
- * KHÔNG dùng URL.createObjectURL: địa chỉ "blob:" bị Content-Security-Policy của
- * bản đã triển khai chặn (img-src chỉ cho 'self', https: và data:), nên ở máy thì
- * chạy còn trên Vercel lại báo "Không mở được tệp này". createImageBitmap không
- * cần địa chỉ nào; trình duyệt cũ thì lùi về data: URL vốn đã được CSP cho phép.
- */
-async function openImage(file) {
-  if (typeof createImageBitmap === 'function') {
-    try {
-      return await createImageBitmap(file);
-    } catch {
-      // Định dạng lạ với createImageBitmap thì thử tiếp cách dưới.
-    }
-  }
-
-  const dataUrl = await new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onload = () => resolve(reader.result);
-    reader.onerror = () => reject(new Error('Không đọc được tệp này. Vui lòng thử ảnh khác.'));
-    reader.readAsDataURL(file);
-  });
-
-  return new Promise((resolve, reject) => {
-    const img = new Image();
-    img.onload = () => resolve(img);
-    img.onerror = () => reject(new Error('Không mở được tệp này. Vui lòng chọn ảnh JPG, PNG hoặc WEBP.'));
-    img.src = dataUrl;
-  });
-}
-
-/**
- * Thu nhỏ ảnh ngay trên máy trước khi gửi đi.
- * Ảnh chụp bằng điện thoại thường 4–8MB; sau bước này chỉ còn khoảng 150–300KB
- * nên tải nhanh và không làm phình cơ sở dữ liệu của cửa hàng.
- */
-export async function shrink(file, maxEdge = MAX_EDGE) {
-  const source = await openImage(file);
-  try {
-    const scale = Math.min(1, maxEdge / Math.max(source.width, source.height));
-    const width = Math.max(1, Math.round(source.width * scale));
-    const height = Math.max(1, Math.round(source.height * scale));
-
-    const canvas = document.createElement('canvas');
-    canvas.width = width;
-    canvas.height = height;
-    const ctx = canvas.getContext('2d');
-    // Ảnh gạo hay có nền trắng; PNG trong suốt chuyển sang JPG mà không tô nền
-    // sẽ ra nền đen, nên tô trắng trước.
-    ctx.fillStyle = '#ffffff';
-    ctx.fillRect(0, 0, width, height);
-    ctx.drawImage(source, 0, 0, width, height);
-
-    return await new Promise((resolve, reject) => {
-      canvas.toBlob(
-        (blob) => (blob ? resolve(blob) : reject(new Error('Không xử lý được ảnh này.'))),
-        'image/jpeg',
-        JPEG_QUALITY
-      );
-    });
-  } finally {
-    source.close?.();
-  }
-}
 
 /**
  * Ô chọn ảnh sản phẩm. Có bốn cách đưa ảnh vào, dùng cách nào cũng được:

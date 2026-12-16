@@ -35,6 +35,7 @@ const Inventory = lazy(() => import('./pages/Inventory.jsx'));
 const SupportDesk = lazy(() => import('./components/SupportDesk.jsx'));
 const PriceList = lazy(() => import('./pages/PriceList.jsx'));
 const Documents = lazy(() => import('./pages/Documents.jsx'));
+const NewsBuilder = lazy(() => import('./pages/NewsBuilder.jsx'));
 import NotFound from './pages/NotFound.jsx';
 
 // Khoá dịch cho tiêu đề tab của từng trang khách; trang quản trị giữ tiếng Việt.
@@ -60,6 +61,7 @@ const ADMIN_TITLES = {
   '/quan-tri/cham-cong': 'Chấm công',
   '/quan-tri/kho': 'Kho hàng',
   '/quan-tri/giay-to': 'Giấy tờ',
+  '/quan-tri/bang-tin': 'Thiết kế Bảng tin',
 };
 
 // Tải sẵn trang Giỏ hàng / Đặt nhanh / Đặt hàng lúc trình duyệt rảnh (02/12/2026): chạm "Giỏ hàng" / "Xem giỏ" là mở ngay,
@@ -149,6 +151,10 @@ export default function App() {
           <Route
             path="/quan-tri/giay-to"
             element={<ProtectedRoute permission="documents.manage"><Documents /></ProtectedRoute>}
+          />
+          <Route
+            path="/quan-tri/bang-tin"
+            element={<ProtectedRoute adminOnly><NewsBuilder /></ProtectedRoute>}
           />
           <Route path="*" element={<NotFound />} />
         </Routes>

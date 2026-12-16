@@ -4,7 +4,7 @@ import { requirePermission } from '../permissions.js';
 import { notifyCustomerChat } from '../push.js';
 import { validateRoutes } from '../schemas.js';
 import {
-  addCustomerMessage, addStaffMessage, customerSync, listThreads, markRead, openThread, readMessages, setStatus,
+  addCustomerMessage, addStaffMessage, customerSync, customerThread, listThreads, markRead, openThread, readImage, readMessages, setStatus,
   staffThread, unreadThreads,
 } from '../support.js';
 
@@ -21,10 +21,16 @@ publicSupport.post('/threads', async (req, res) => {
   res.status(201).json({ ...thread, ...customerSync(thread.id, thread.token, 0) });
 });
 publicSupport.post('/messages', async (req, res) => {
-  const { id, token, message, after = 0 } = req.body;
-  const added = addCustomerMessage(id, token, message);
+  const { id, token, message, image, after = 0 } = req.body;
+  const added = addCustomerMessage(id, token, message, image);
   if (added.notify) await notifyCustomerChat(id);
   res.status(201).json(customerSync(id, token, after));
+});
+const sendImage = (res, image) => res.set({ 'Cache-Control': 'private, max-age=86400', 'X-Content-Type-Options': 'nosniff' }).type(image.mime).send(image.bytes);
+/** Ảnh trong cuộc chat: POST vì mã bí mật nằm trong thân yêu cầu. */
+publicSupport.post('/image', (req, res) => {
+  const { id, token, image_id: imageId } = req.body;
+  sendImage(res, readImage(customerThread(id, token).id, imageId));
 });
 publicSupport.post('/sync', (req, res) => {
   const { id, token, after = 0 } = req.body;
@@ -42,9 +48,10 @@ staffSupport.get('/threads/:id', (req, res) => {
   const id = Number(req.params.id);
   res.json({ thread: staffThread(id), messages: readMessages(id, Number(req.query.after) || 0) });
 });
+staffSupport.get('/threads/:id/images/:image', (req, res) => sendImage(res, readImage(Number(req.params.id), Number(req.params.image))));
 staffSupport.post('/threads/:id/messages', (req, res) => {
   const id = Number(req.params.id);
-  addStaffMessage(id, req.user, req.body.message);
+  addStaffMessage(id, req.user, req.body.message, req.body.image);
   res.status(201).json({ thread: staffThread(id), messages: readMessages(id, Number(req.body.after) || 0) });
 });
 staffSupport.post('/threads/:id/read', (req, res) => {

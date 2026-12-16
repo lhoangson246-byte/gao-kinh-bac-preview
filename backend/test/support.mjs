@@ -49,6 +49,30 @@ try {
   check('Khách thường: đều 403', (await codes(customer)).every((s) => s === 403));
   check('Nhân viên giao hàng (không có quyền): đều 403', (await codes(shipper)).every((s) => s === 403));
 
+  /* Ảnh trong cuộc chat (16/12/2026) */
+  const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64');
+  const photo = png.toString('base64');
+  const pic = (await post('/support/threads', { name: 'Khách Ảnh', message: '', image: photo })).data;
+  const imageId = pic.messages?.[0]?.image_id;
+  check('Mở cuộc chat chỉ bằng ảnh, không cần chữ', imageId > 0 && pic.messages[0].body === '', short(pic));
+  const view = (route, init = {}) => fetch(`${app.base}/api${route}`, init).then(async (r) => ({ status: r.status, type: r.headers.get('content-type'), cache: r.headers.get('cache-control'), bytes: Buffer.from(await r.arrayBuffer()) }));
+  const askImage = (body) => view('/support/image', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-CSRF-Protection': '1' }, body: JSON.stringify(body) });
+  const seen = await askImage({ id: pic.id, token: pic.token, image_id: imageId });
+  check('Khách xem lại ảnh của mình, chỉ lưu đệm riêng', seen.status === 200 && seen.type === 'image/png' && /^private/.test(seen.cache) && seen.bytes.equals(png), short(seen));
+  check('Cuộc chat khác / mã sai không xem được ảnh (404)', (await askImage({ id, token, image_id: imageId })).status === 404 && (await askImage({ id: pic.id, token, image_id: imageId })).status === 404);
+  const staffImage = (who, thread = pic.id) => view(`/admin/support/threads/${thread}/images/${imageId}`, { headers: who ? { Authorization: `Bearer ${who}` } : {} });
+  check('Nhân viên được giao xem được; chưa đăng nhập 401, khách và giao hàng 403, sai cuộc chat 404', (await staffImage(accountant)).bytes.equals(png) && (await staffImage()).status === 401 && (await staffImage(customer)).status === 403 && (await staffImage(shipper)).status === 403 && (await staffImage(accountant, id)).status === 404);
+  check('Tệp không phải ảnh bị từ chối', (await post('/support/messages', { id: pic.id, token: pic.token, message: 'x', image: Buffer.from('<svg onload=alert(1)>').toString('base64') })).status === 400);
+  check('Ảnh quá nặng bị từ chối', (await post('/support/messages', { id: pic.id, token: pic.token, message: 'x', image: Buffer.concat([png, Buffer.alloc(720 * 1024)]).toString('base64') })).status === 413);
+  const photoReply = await post(`/admin/support/threads/${pic.id}/messages`, { message: '', image: photo }, accountant);
+  check('Nhân viên gửi ảnh cho khách', photoReply.status === 201 && photoReply.data.messages.at(-1).image_id > 0 && (await askImage({ id: pic.id, token: pic.token, image_id: photoReply.data.messages.at(-1).image_id })).status === 200, short(photoReply.data));
+  check('Danh sách chat ghi "Hình ảnh" khi tin cuối chỉ có ảnh', (await call('/admin/support/threads', { token: accountant })).data.threads.find((x) => x.id === pic.id)?.last_body === '📷 Hình ảnh');
+  let imageStop = 0;
+  for (let i = 0; i < 45 && !imageStop; i += 1) { const r = await post(`/admin/support/threads/${pic.id}/messages`, { message: '', image: photo }, owner); if (r.status !== 201) imageStop = r.status; }
+  check('Mỗi cuộc chat tối đa 40 ảnh', imageStop === 400, String(imageStop));
+  const lastPhoto = (await call(`/admin/support/threads/${pic.id}`, { token: accountant })).data.messages.at(-1).id;
+  await post(`/admin/support/threads/${pic.id}/read`, { up_to: lastPhoto }, accountant);
+
   /* Kế toán nhận và trả lời */
   const unread = await call('/admin/support/unread', { token: accountant });
   const mine = unread.data.threads?.find((t) => t.id === id);

@@ -1,6 +1,7 @@
 import { getActiveLang, getLocale } from './i18n/state.js';
 import { translateServerErrors, translateServerMessage } from './i18n/server.js';
 import { readHoneypot } from './components/Honeypot.jsx';
+import { toDataUrl } from './image-shrink.js';
 
 const BASE = (import.meta.env.VITE_API_URL || '').replace(/\/$/, '');
 
@@ -162,11 +163,18 @@ export const api = {
   /** Chat với nhân viên (14/12/2026). Mã bí mật nằm trong thân yêu cầu, không nằm trên đường dẫn. */
   supportOpen: (body) => request('/support/threads', { method: 'POST', body }),
   supportSend: (body) => request('/support/messages', { method: 'POST', body }),
+  /** Ảnh trong cuộc chat: data URL (trang khách không cho phép địa chỉ blob:). */
+  supportImage: async (body) => {
+    const res = await fetch(`${BASE}/api/support/image`, { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-CSRF-Protection': '1' }, body: JSON.stringify(body) });
+    if (!res.ok) throw new Error('image');
+    return toDataUrl(await res.blob());
+  },
+  adminSupportImageUrl: (thread, image) => `${BASE}/api/admin/support/threads/${thread}/images/${image}`,
   supportSync: (body, { signal } = {}) => request('/support/sync', { method: 'POST', body, signal }),
   adminSupportUnread: () => request('/admin/support/unread', { auth: true }),
   adminSupportThreads: () => request('/admin/support/threads', { auth: true }),
   adminSupportThread: (id, after = 0) => request(`/admin/support/threads/${id}${after ? `?after=${after}` : ''}`, { auth: true }),
-  adminSupportReply: (id, message, after = 0) => request(`/admin/support/threads/${id}/messages`, { method: 'POST', auth: true, body: { message, after } }),
+  adminSupportReply: (id, message, after = 0, image = undefined) => request(`/admin/support/threads/${id}/messages`, { method: 'POST', auth: true, body: { message, after, image } }),
   adminSupportRead: (id, upTo) => request(`/admin/support/threads/${id}/read`, { method: 'POST', auth: true, body: { up_to: upTo } }),
   adminSupportStatus: (id, status) => request(`/admin/support/threads/${id}/status`, { method: 'POST', auth: true, body: { status } }),
   /** Ảnh banner trang chủ và các cài đặt công khai khác. */
@@ -338,9 +346,31 @@ export const api = {
   adminNews: () => request('/admin/news', { auth: true }),
   adminNewsCreate: (post) => request('/admin/news', { method: 'POST', auth: true, body: post }),
   adminNewsUpdate: (id, post) => request(`/admin/news/${id}`, { method: 'PUT', auth: true, body: post }),
-  adminNewsLanding: () => request('/admin/news/landing', { auth: true }),
-  adminNewsLandingSave: (landing) => request('/admin/news/landing', { method: 'PUT', auth: true, body: landing }),
-  adminNewsLandingReset: () => request('/admin/news/landing', { method: 'DELETE', auth: true }),
+  /** Trình thiết kế Bảng tin (16/12/2026): bản nháp, đăng, các bản cũ; tệp cho khách tải. */
+  adminNewsLayout: () => request('/admin/news/layout', { auth: true }),
+  adminNewsOriginal: () => request('/admin/news/layout/original', { auth: true }),
+  adminNewsVersion: (id) => request(`/admin/news/layout/versions/${id}`, { auth: true }),
+  adminNewsDraft: (layout) => request('/admin/news/layout/draft', { method: 'PUT', auth: true, body: { layout } }),
+  adminNewsDropDraft: () => request('/admin/news/layout/draft', { method: 'DELETE', auth: true }),
+  adminNewsPublish: (layout) => request('/admin/news/layout/publish', { method: 'POST', auth: true, body: { layout } }),
+  adminNewsFileUpload: async (file, onProgress = () => {}) => {
+    const { id, parts, part_bytes: size } = await request('/admin/news/files', { method: 'POST', auth: true, body: { file_name: file.name, size: file.size } });
+    for (let i = 0; i < parts; i += 1) {
+      onProgress(Math.round((i / parts) * 100));
+      await sendBytes('PUT', `/admin/news/files/${id}/parts/${i}`, file.slice(i * size, (i + 1) * size));
+    }
+    return (await request(`/admin/news/files/${id}/finish`, { method: 'POST', auth: true })).file;
+  },
+  newsFileUrl: (id) => `${BASE}/api/news/files/${id}`,
+  newsFileSave: async ({ file, name, parts }) => {
+    const chunks = [];
+    for (let i = 0; i < parts; i += 1) {
+      const res = await fetch(`${BASE}/api/news/files/${file}/${i}`);
+      if (!res.ok) throw new Error('download');
+      chunks.push(await res.blob());
+    }
+    saveBlob(new Blob(chunks), name);
+  },
   adminNewsDelete: (id) => request(`/admin/news/${id}`, { method: 'DELETE', auth: true }),
   adminOrders: (status, { limit = 30, offset = 0, from = '', to = '', transfer = '' } = {}) => {
     const params = new URLSearchParams({ limit: String(limit), offset: String(offset) });

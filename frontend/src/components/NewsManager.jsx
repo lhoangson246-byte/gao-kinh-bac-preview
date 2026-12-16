@@ -1,8 +1,8 @@
 import { ListSkeleton } from './Skeleton.jsx';
 import { lazy, Suspense, useEffect, useState } from 'react';
+import { Link } from 'react-router-dom';
 import { api } from '../api';
 const ImagePicker = lazy(() => import('./ImagePicker.jsx'));
-const NewsLandingEditor = lazy(() => import('./NewsLandingEditor.jsx'));
 
 const CATEGORIES = [['gia-gao', 'Giá gạo'], ['kien-thuc', 'Kiến thức gạo'], ['tin-tuc', 'Tin cửa hàng']];
 const CATEGORY_LABEL = Object.fromEntries(CATEGORIES);
@@ -213,15 +213,16 @@ function PostManager() {
 }
 
 export default function NewsManager() {
-  const [tab, setTab] = useState('posts');
   return (
     <>
-      <div className="news-tabs" role="group" aria-label="Bảng tin">
-        {[['posts', 'Bài viết'], ['landing', 'Trang bảng tin']].map(([code, label]) => (
-          <button key={code} type="button" className={`btn ${tab === code ? 'btn-primary' : 'btn-secondary'}`} aria-pressed={tab === code} onClick={() => setTab(code)}>{label}</button>
-        ))}
-      </div>
-      {tab === 'posts' ? <PostManager /> : <Suspense fallback={<ListSkeleton rows={4} label="Đang mở…" />}><NewsLandingEditor /></Suspense>}
+      <section className="form-card flat nb-open">
+        <div>
+          <h2>Trang đầu Bảng tin</h2>
+          <p className="field-help">Kéo thả phần tử, gõ chữ ngay trên trang, thêm ảnh và tệp. Bản nháp tự lưu; khách chỉ thấy khi bấm “Đăng lên web”.</p>
+        </div>
+        <Link className="btn btn-primary" to="/quan-tri/bang-tin">✏️ Mở trình thiết kế</Link>
+      </section>
+      <PostManager />
     </>
   );
 }

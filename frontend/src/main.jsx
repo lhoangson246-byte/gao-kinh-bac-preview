@@ -11,6 +11,7 @@ import './styles/tokens.css';
 import './styles.css';
 import './styles/chrome.css';
 import './styles/storefront.css';
+import './styles/news-elements.css';
 import './styles/staff.css';
 import './styles/documents.css';
 
