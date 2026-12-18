@@ -1,12 +1,14 @@
 /**
  * Trang đầu Bảng tin dạng cây phần tử (16/12/2026), sửa bằng trình thiết kế kéo thả ở /quan-tri/bang-tin.
+ * Từ 18/12/2026 hai trang "Về chúng tôi" (/ve-chung-toi, /ve-chung-toi/danh-gia) cũng dùng cây phần tử này (PAGES).
  *
  * Mỗi phần tử: { id, t: loại, s: kiểu dáng (chỉ các mã cho sẵn), p: thuộc tính, x: chữ, c: phần tử con }.
  *  - Khung chứa: section (chỉ ở ngoài cùng), row, column, card. Khung `cta` (mời chat) cũng chỉ ở ngoài cùng.
- *  - Nội dung: heading, text, tag, button, image, icon, stat, file, divider, spacer; tự động: prices, posts.
+ *  - Nội dung: heading, text, tag, button, image, icon, stat, file, divider, spacer, link; khung nổi bật: callout.
+ *  - Tự động: prices, posts, docs (giấy tờ), reviews (đánh giá).
  * Không có HTML hay CSS tự do: mọi thứ lạ bị bỏ hoặc từ chối ở đây, nên trang khách không thể bị chèn mã.
  *
- * Bảng news_layouts: kind 'live' (bản đang đăng là dòng mới nhất, giữ 20 bản cũ để khôi phục) và 'draft' (một bản nháp).
+ * Bảng news_layouts: page (news, about, reviews); kind 'live' (bản đang đăng là dòng mới nhất, giữ 20 bản cũ) và 'draft' (một bản nháp).
  * Chưa thiết kế lần nào thì trang được dựng từ nội dung cũ trong news-landing.js (layoutFromLanding).
  * Bảng mã STYLE phải khớp với frontend/src/components/news/layout.js và styles/news-elements.css.
  */
@@ -14,9 +16,19 @@ import db from './db.js';
 import { HttpError, cleanImageUrl } from './validate.js';
 import { DEFAULT_LANDING, normalizeLanding, readLanding } from './news-landing.js';
 import { NEWS_CATEGORY_CODES } from './news.js';
+import { DOCUMENT_CATEGORY_CODES, readIntro } from './about.js';
 
 export const LAYOUT_LIMITS = { nodes: 600, depth: 8, bytes: 400_000, text: 4000, versions: 20 };
 const KEEP_IDS = /^[a-z0-9]{1,16}$/;
+
+/** Các trang thiết kế được: mã trong database → đường dẫn trên web, tên, mô tả mặc định cho Google. */
+export const PAGES = {
+  news: { path: '/bang-tin', name: 'Bảng tin' },
+  about: { path: '/ve-chung-toi', name: 'Giới thiệu & giấy tờ', seo: { title: 'Giới thiệu Gạo Kinh Bắc và giấy tờ chứng nhận', description: 'Giới thiệu cửa hàng Gạo Kinh Bắc, giấy tờ an toàn thực phẩm, công bố sản phẩm và cách liên hệ cửa hàng.' } },
+  reviews: { path: '/ve-chung-toi/danh-gia', name: 'Khách đánh giá', seo: { title: 'Khách đánh giá dịch vụ giao gạo của Gạo Kinh Bắc', description: 'Ý kiến khách hàng về dịch vụ giao gạo của Gạo Kinh Bắc, tổng hợp từ nhóm Zalo của cửa hàng.' } },
+};
+export const PAGE_CODES = Object.keys(PAGES);
+export const pageCode = (value) => (PAGE_CODES.includes(value) ? value : 'news');
 
 const STYLE = {
   bg: ['white', 'cream', 'sand', 'mint', 'green', 'gold'],
@@ -38,8 +50,19 @@ const STYLE = {
   divide: ['1'],
   bleed: ['1'],
   list: ['bullet', 'number'],
-  look: ['hero', 'lift', 'arch', 'pill', 'corner'],
+  look: ['hero', 'lift', 'arch', 'pill', 'corner', 'quote'],
+  iw: ['25', '33', '50', '66', '75', '100'],
+  shade: ['1'],
 };
+/** Chữ mặc định tự dịch theo ngôn ngữ của khách (mã trong frontend/src/i18n/messages.js); gõ chữ khác thì chữ gõ thay thế. */
+export const AUTO_TEXT = {
+  'about.docsTitle': 'Giấy tờ chứng nhận', 'about.contactTitle': 'Liên hệ cửa hàng',
+  'about.reviewsTitle': 'Đánh giá dịch vụ giao hàng', 'about.reviewsIntro': 'Ý kiến khách gửi trong nhóm Zalo của cửa hàng, được cửa hàng tổng hợp lại.',
+};
+const auto = (p) => (Object.hasOwn(AUTO_TEXT, p.auto || '') ? { auto: p.auto } : {});
+/** Tô nền chữ (giống bút dạ quang). */
+const HIGHLIGHTS = ['yellow', 'green', 'blue', 'red', 'grey'];
+export const CALLOUT_ICONS = ['', '💡', '📢', '⚠️', '✅', '📌', '🌾', '🚚', '☎️', '⭐', '❗', '🎁'];
 export const ICONS = [
   ...['years', 'partners', 'truck', 'clock', 'rice', 'star'].map((x) => `stat:${x}`),
   ...['school', 'hotel', 'restaurant', 'company', 'kitchen', 'shop'].map((x) => `kind:${x}`),
@@ -49,7 +72,7 @@ export const ICONS = [
 ];
 const ACTIONS = ['prices', 'link', 'chat', 'staff', 'call', 'zalo', 'email'];
 const TOP = ['section', 'cta'];
-const CONTAINERS = ['section', 'row', 'column', 'card'];
+const CONTAINERS = ['section', 'row', 'column', 'card', 'callout'];
 
 /* ---------- Chuẩn hoá ---------- */
 const CONTROL = /[\u0000-\u0009\u000b-\u001f\u007f]/g;
@@ -68,7 +91,7 @@ const imageUrl = (value) => {
 const int = (value, min, max, fallback) => { const n = Math.round(Number(value)); return Number.isFinite(n) ? Math.min(max, Math.max(min, n)) : fallback; };
 const pick = (value, allowed, fallback = allowed[0]) => (allowed.includes(value) ? value : fallback);
 
-/** Chữ: [{ s, b, i, u, c (màu), h (link) }]. */
+/** Chữ: [{ s, b, i, u, k (gạch ngang), c (màu), g (tô nền), h (link) }]. */
 function readRuns(raw, oneLine) {
   if (!Array.isArray(raw)) return [];
   const runs = [];
@@ -79,20 +102,29 @@ function readRuns(raw, oneLine) {
     if (!s) continue;
     left -= s.length;
     const href = run.h ? cleanHref(run.h) : '';
-    runs.push({ s, ...(run.b === true ? { b: true } : {}), ...(run.i === true ? { i: true } : {}), ...(run.u === true ? { u: true } : {}),
-      ...(STYLE.color.includes(run.c) ? { c: run.c } : {}), ...(href ? { h: href } : {}) });
+    runs.push({ s, ...(run.b === true ? { b: true } : {}), ...(run.i === true ? { i: true } : {}), ...(run.u === true ? { u: true } : {}), ...(run.k === true ? { k: true } : {}),
+      ...(STYLE.color.includes(run.c) ? { c: run.c } : {}), ...(HIGHLIGHTS.includes(run.g) ? { g: run.g } : {}), ...(href ? { h: href } : {}) });
   }
   return runs;
 }
 export const runsText = (runs) => (runs || []).map((run) => run.s).join('');
 
+/** Ảnh nền của khối ngang / thẻ (tuỳ chọn). */
+const backdrop = (p) => { const url = imageUrl(p.bg_image); return url ? { bg_image: url } : {}; };
 const PROPS = {
-  section: (p) => { const anchor = String(p.anchor || '').toLowerCase(); return /^[a-z][a-z0-9-]{0,39}$/.test(anchor) ? { anchor } : {}; },
-  card: (p) => { const href = cleanHref(p.href); return href ? { href } : {}; },
+  section: (p) => { const anchor = String(p.anchor || '').toLowerCase(); return { ...(/^[a-z][a-z0-9-]{0,39}$/.test(anchor) ? { anchor } : {}), ...backdrop(p) }; },
+  card: (p) => { const href = cleanHref(p.href); return { ...(href ? { href } : {}), ...backdrop(p) }; },
+  callout: (p) => (p.icon && CALLOUT_ICONS.includes(p.icon) ? { icon: p.icon } : {}),
   tag: (p) => { const href = cleanHref(p.href); return href ? { href } : {}; },
-  heading: (p) => ({ level: int(p.level, 1, 3, 2) }),
+  heading: (p) => ({ level: int(p.level, 1, 3, 2), ...auto(p) }),
+  text: (p) => auto(p),
   button: (p) => ({ action: pick(p.action, ACTIONS, 'link'), kind: pick(p.kind, ['primary', 'secondary', 'ghost']), ...(cleanHref(p.href) ? { href: cleanHref(p.href) } : {}), ...(p.ask ? { ask: line(p.ask, 300) } : {}) }),
-  image: (p) => ({ src: imageUrl(p.src), alt: line(p.alt, 200), ...(cleanHref(p.href) ? { href: cleanHref(p.href) } : {}) }),
+  image: (p) => ({ src: imageUrl(p.src), alt: line(p.alt, 200), ...(cleanHref(p.href) ? { href: cleanHref(p.href) } : {}),
+    ...(line(p.caption, 200) ? { caption: line(p.caption, 200) } : {}), ...(p.view === 'card' ? { view: 'card' } : {}) }),
+  // Link web: hiện dạng link, tiêu đề hoặc thẻ (ảnh, tiêu đề, mô tả) giống Lark.
+  link: (p) => ({ href: cleanHref(p.href), view: pick(p.view, ['card', 'title', 'link']), title: line(p.title, 160), desc: line(p.desc, 300), image: imageUrl(p.image) }),
+  docs: (p) => ({ category: pick(p.category, ['', ...DOCUMENT_CATEGORY_CODES]), cols: int(p.cols, 2, 4, 3) }),
+  reviews: (p) => ({ count: int(p.count, 1, 100, 30), summary: p.summary !== false }),
   icon: (p) => ({ name: pick(p.name, ICONS) }),
   stat: (p) => ({ icon: pick(p.icon, ['', ...ICONS.filter((x) => x.startsWith('stat:'))]), value: line(p.value, 16), label: line(p.label, 60), note: line(p.note, 80) }),
   file: (p) => ({ file: /^[0-9a-f]{32}$/.test(p.file || '') ? p.file : '', label: line(p.label, 120), name: line(p.name, 160), size: int(p.size, 0, 1e9, 0), parts: int(p.parts, 0, 99, 0) }),
@@ -102,10 +134,10 @@ const PROPS = {
   cta: (p) => ({ title: line(p.title, 120), text: line(p.text, 400), image_url: imageUrl(p.image_url) }),
 };
 const HAS_TEXT = { heading: true, text: false, tag: true, button: true };   // true = một dòng
-const TYPES = [...CONTAINERS, ...Object.keys(HAS_TEXT), 'image', 'icon', 'stat', 'file', 'divider', 'spacer', 'prices', 'posts', 'cta'];
+const TYPES = [...CONTAINERS, ...Object.keys(HAS_TEXT), 'image', 'icon', 'stat', 'file', 'divider', 'spacer', 'link', 'prices', 'posts', 'docs', 'reviews', 'cta'];
 
 /** Nhận bố cục từ trình thiết kế (hoặc database) → cấu trúc sạch. Sai loại, quá lớn thì báo lỗi. */
-export function normalizeLayout(raw) {
+export function normalizeLayout(raw, page = 'news') {
   if (!raw || typeof raw !== 'object' || !Array.isArray(raw.nodes)) throw new HttpError(400, 'Nội dung trang không đọc được.');
   let count = 0;
   const used = new Set();
@@ -129,10 +161,8 @@ export function normalizeLayout(raw) {
     };
   };
   const nodes = raw.nodes.map((node) => read(node, 0));
-  const layout = {
-    seo: { title: line(raw.seo?.title, 120) || DEFAULT_LANDING.seo.title, description: line(raw.seo?.description, 300) || DEFAULT_LANDING.seo.description },
-    nodes,
-  };
+  const seo = PAGES[page].seo || DEFAULT_LANDING.seo;
+  const layout = { seo: { title: line(raw.seo?.title, 120) || seo.title, description: line(raw.seo?.description, 300) || seo.description }, nodes };
   if (JSON.stringify(layout).length > LAYOUT_LIMITS.bytes) throw new HttpError(400, 'Nội dung trang quá dài. Bớt chữ hoặc chuyển sang bài viết riêng.');
   return layout;
 }
@@ -185,48 +215,70 @@ export function layoutFromLanding(l) {
   return normalizeLayout({ seo: l.seo, nodes });
 }
 
+/* ---------- Trang "Về chúng tôi" lúc chưa thiết kế: dựng từ lời giới thiệu đang có ---------- */
+function aboutLayout(page, intro) {
+  let n = 0;
+  const el = (t, s, rest = {}) => { n += 1; return { id: `a${n}`, t, ...(s ? { s } : {}), ...rest }; };
+  const block = (...c) => el('section', { pad: 's', width: 'narrow' }, { c: [el('card', { pad: 'l', gap: 'm', shadow: '1' }, { c })] });
+  const heading = (key) => el('heading', null, { p: { level: 2, auto: key }, x: [] });
+  const nodes = page === 'reviews'
+    ? [block(heading('about.reviewsTitle'), el('text', { color: 'muted' }, { p: { auto: 'about.reviewsIntro' }, x: [] }), el('reviews', null, { p: { count: 50, summary: true } }))]
+    : [
+      ...(intro ? [block(el('text', { size: 'l' }, { x: [{ s: intro }] }))] : []),
+      block(heading('about.docsTitle'), el('docs', null, { p: { category: '', cols: 3 } })),
+      block(heading('about.contactTitle'), el('row', { just: 'start', gap: 's' }, { c: [
+        el('button', null, { p: { action: 'call', kind: 'primary' }, x: [] }), el('button', null, { p: { action: 'zalo', kind: 'secondary' }, x: [] }), el('button', null, { p: { action: 'email', kind: 'secondary' }, x: [] }),
+      ] })),
+    ];
+  return normalizeLayout({ nodes }, page);
+}
+const startLayout = (page, original = false) => {
+  if (page === 'news') return layoutFromLanding(original ? normalizeLanding(DEFAULT_LANDING) : readLanding());
+  return aboutLayout(page, readIntro());
+};
+
 /* ---------- Lưu, đăng ---------- */
-const row = (kind) => db.prepare('SELECT id, data, user_name, created_at FROM news_layouts WHERE kind = ? ORDER BY id DESC LIMIT 1').get(kind);
-const parse = (data) => { try { return normalizeLayout(JSON.parse(data)); } catch { return null; } };
+const row = (page, kind) => db.prepare('SELECT id, data, user_name, created_at FROM news_layouts WHERE page = ? AND kind = ? ORDER BY id DESC LIMIT 1').get(page, kind);
+const parse = (data, page) => { try { return normalizeLayout(JSON.parse(data), page); } catch { return null; } };
 const meta = (r) => ({ id: r.id, created_at: r.created_at, user_name: r.user_name });
 
 /** Bản khách đang thấy. */
-export function readLayout() {
-  const layout = parse(row('live')?.data || 'null');
-  return layout || layoutFromLanding(readLanding());
+export function readLayout(page = 'news') {
+  const layout = parse(row(page, 'live')?.data || 'null', page);
+  return layout || startLayout(page);
 }
-export const originalLayout = () => layoutFromLanding(normalizeLanding(DEFAULT_LANDING));
+export const originalLayout = (page = 'news') => startLayout(page, true);
 /** Khung mời chat dùng chung cho mọi trang bảng tin; trang không có khung này thì trả null. */
-export const ctaOf = (layout = readLayout()) => layout.nodes.find((node) => node.t === 'cta')?.p || null;
+export const ctaOf = (layout = readLayout('news')) => layout.nodes.find((node) => node.t === 'cta')?.p || null;
 export const priceCount = (layout) => Math.max(0, ...[...walk(layout.nodes)].filter((node) => node.t === 'prices').map((node) => node.p.count));
 
-export function editorState() {
-  const live = row('live');
-  const draft = row('draft');
+export function editorState(page = 'news') {
+  const live = row(page, 'live');
+  const draft = row(page, 'draft');
   return {
-    layout: parse(live?.data || 'null') || readLayout(), live: live ? meta(live) : null,
-    draft: draft && parse(draft.data) ? { ...meta(draft), layout: parse(draft.data) } : null,
-    versions: db.prepare("SELECT id, user_name, created_at FROM news_layouts WHERE kind = 'live' ORDER BY id DESC LIMIT ?").all(LAYOUT_LIMITS.versions),
+    page, layout: parse(live?.data || 'null', page) || readLayout(page), live: live ? meta(live) : null,
+    draft: draft && parse(draft.data, page) ? { ...meta(draft), layout: parse(draft.data, page) } : null,
+    versions: db.prepare("SELECT id, user_name, created_at FROM news_layouts WHERE page = ? AND kind = 'live' ORDER BY id DESC LIMIT ?").all(page, LAYOUT_LIMITS.versions),
   };
 }
-const insert = (kind, layout, user) => Number(db.prepare('INSERT INTO news_layouts (kind, data, user_id, user_name) VALUES (?, ?, ?, ?)').run(kind, JSON.stringify(layout), user.id, user.full_name).lastInsertRowid);
-export function saveDraft(input, user) {
-  const layout = normalizeLayout(input);
-  db.transaction(() => { db.prepare("DELETE FROM news_layouts WHERE kind = 'draft'").run(); insert('draft', layout, user); })();
+const insert = (page, kind, layout, user) => Number(db.prepare('INSERT INTO news_layouts (page, kind, data, user_id, user_name) VALUES (?, ?, ?, ?, ?)').run(page, kind, JSON.stringify(layout), user.id, user.full_name).lastInsertRowid);
+export function saveDraft(page, input, user) {
+  const layout = normalizeLayout(input, page);
+  db.transaction(() => { db.prepare("DELETE FROM news_layouts WHERE page = ? AND kind = 'draft'").run(page); insert(page, 'draft', layout, user); })();
 }
-export const dropDraft = () => db.transaction(() => db.prepare("DELETE FROM news_layouts WHERE kind = 'draft'").run())();
-export function publishLayout(input, user) {
-  const layout = normalizeLayout(input);
+export const dropDraft = (page) => db.transaction(() => db.prepare("DELETE FROM news_layouts WHERE page = ? AND kind = 'draft'").run(page))();
+export function publishLayout(page, input, user) {
+  const layout = normalizeLayout(input, page);
   return db.transaction(() => {
-    const id = insert('live', layout, user);
-    db.prepare("DELETE FROM news_layouts WHERE kind = 'draft'").run();
-    db.prepare("DELETE FROM news_layouts WHERE kind = 'live' AND id NOT IN (SELECT id FROM news_layouts WHERE kind = 'live' ORDER BY id DESC LIMIT ?)").run(LAYOUT_LIMITS.versions);
+    const id = insert(page, 'live', layout, user);
+    db.prepare("DELETE FROM news_layouts WHERE page = ? AND kind = 'draft'").run(page);
+    db.prepare("DELETE FROM news_layouts WHERE page = ? AND kind = 'live' AND id NOT IN (SELECT id FROM news_layouts WHERE page = ? AND kind = 'live' ORDER BY id DESC LIMIT ?)").run(page, page, LAYOUT_LIMITS.versions);
     return { id, nodes: [...walk(layout.nodes)].length };
   })();
 }
-export function readVersion(id) {
-  const found = db.prepare("SELECT data FROM news_layouts WHERE id = ? AND kind = 'live'").get(id);
-  const layout = found && parse(found.data);
+export function readVersion(page, id) {
+  const found = db.prepare("SELECT data FROM news_layouts WHERE id = ? AND page = ? AND kind = 'live'").get(id, page);
+  const layout = found && parse(found.data, page);
   if (!layout) throw new HttpError(404, 'Không tìm thấy bản này.');
   return layout;
 }
@@ -238,10 +290,12 @@ const styleClass = (node) => Object.entries(node.s || {}).map(([key, value]) => 
 const linkAttrs = (href) => `href="${esc(href)}"${href.startsWith('https://') ? ' target="_blank" rel="noopener nofollow"' : ''}`;
 const runsHtml = (runs, day) => runs.map((run) => {
   let html = esc(run.s.replace(/\{ngày\}/gi, day));
+  if (run.k) html = `<s>${html}</s>`;
   if (run.u) html = `<u>${html}</u>`;
   if (run.i) html = `<i>${html}</i>`;
   if (run.b) html = `<b>${html}</b>`;
   if (run.c) html = `<span class="c-${run.c}">${html}</span>`;
+  if (run.g) html = `<mark class="hl-${run.g}">${html}</mark>`;
   return run.h ? `<a ${linkAttrs(run.h)}>${html}</a>` : html;
 }).join('');
 /** Tách chữ thành từng dòng (mỗi dòng là một danh sách run). */
@@ -251,7 +305,11 @@ export function splitLines(runs) {
   return out;
 }
 
-/** ctx = { day, prices, posts, contact: { phone, zalo, email }, card(post) → HTML, cta(p) → HTML, categories } */
+const host = (href) => { try { return new URL(href).hostname.replace(/^www\./, ''); } catch { return ''; } };
+/** Ảnh nền đặt bằng thẻ <img> (không dùng style="" vì CSP chặn). */
+const backdropHtml = (p) => (p.bg_image ? `<img class="el-backdrop" src="${esc(p.bg_image)}" alt="" loading="lazy" decoding="async" />` : '');
+
+/** ctx = { day, prices, posts, documents, reviews, contact: { phone, zalo, email }, card(post) → HTML, cta(p) → HTML, categories } */
 export function layoutHtml(layout, ctx) {
   const buttons = {
     prices: ['Xem giá gạo hôm nay', '/bang-tin/gia-gao-hom-nay'], call: [`Hotline: ${ctx.contact.phone}`, ctx.contact.phone && `tel:${ctx.contact.phone}`],
@@ -261,12 +319,13 @@ export function layoutHtml(layout, ctx) {
     const { t, p = {} } = node;
     const cls = `el el-${t} ${styleClass(node)}`.trim();
     const inner = () => node.c.map(draw).join('');
-    if (t === 'section') return `<section class="${cls}"${p.anchor ? ` id="${p.anchor}"` : ''}><div class="el-in">${inner()}</div></section>`;
+    if (t === 'section') return `<section class="${cls}"${p.anchor ? ` id="${p.anchor}"` : ''}>${backdropHtml(p)}<div class="el-in">${inner()}</div></section>`;
     if (t === 'row' || t === 'column') return `<div class="${cls}">${inner()}</div>`;
-    if (t === 'card') return `<div class="${cls}">${p.href ? `<a class="el-cover" ${linkAttrs(p.href)} aria-label="${esc(runsText([...walk(node.c)].find((x) => x.t === 'heading')?.x) || 'Xem thêm')}"></a>` : ''}${inner()}</div>`;
-    if (t === 'heading') return `<h${p.level} class="${cls}">${runsHtml(node.x, ctx.day)}</h${p.level}>`;
+    if (t === 'callout') return `<div class="${cls}">${p.icon ? `<span class="el-callout-icon" aria-hidden="true">${esc(p.icon)}</span>` : ''}<div class="el-callout-in">${inner()}</div></div>`;
+    if (t === 'card') return `<div class="${cls}">${backdropHtml(p)}${p.href ? `<a class="el-cover" ${linkAttrs(p.href)} aria-label="${esc(runsText([...walk(node.c)].find((x) => x.t === 'heading')?.x) || 'Xem thêm')}"></a>` : ''}${inner()}</div>`;
+    if (t === 'heading') return `<h${p.level} class="${cls}">${runsHtml(node.x, ctx.day) || esc(AUTO_TEXT[p.auto] || '')}</h${p.level}>`;
     if (t === 'text') {
-      const lines = splitLines(node.x);
+      const lines = splitLines(node.x.length || !p.auto ? node.x : [{ s: AUTO_TEXT[p.auto] }]);
       if (node.s?.list) { const tag = node.s.list === 'number' ? 'ol' : 'ul'; return `<${tag} class="${cls}">${lines.map((x) => `<li class="ln">${runsHtml(x, ctx.day)}</li>`).join('')}</${tag}>`; }
       return `<div class="${cls}">${lines.map((x) => `<p class="ln">${runsHtml(x, ctx.day) || '<br />'}</p>`).join('')}</div>`;
     }
@@ -275,7 +334,25 @@ export function layoutHtml(layout, ctx) {
       const [label, href] = buttons[p.action] || ['Xem thêm', p.href];
       return href ? `<a class="${cls} btn btn-${p.kind}" ${linkAttrs(href)}>${esc(runsText(node.x) || label)}</a>` : '';   // nút mở khung chat do ứng dụng React vẽ
     }
-    if (t === 'image') { const img = p.src ? `<img src="${esc(p.src)}" alt="${esc(p.alt)}" loading="lazy" decoding="async" />` : ''; return `<div class="${cls}">${p.href && img ? `<a ${linkAttrs(p.href)}>${img}</a>` : img}</div>`; }
+    if (t === 'image') {
+      if (!p.src) return '';
+      const img = `<img src="${esc(p.src)}" alt="${esc(p.alt)}" loading="lazy" decoding="async" />`;
+      return `<figure class="${cls}${p.view === 'card' ? ' view-card' : ''}"><div class="el-pic">${p.href ? `<a ${linkAttrs(p.href)}>${img}</a>` : img}</div>${p.caption ? `<figcaption>${esc(p.caption)}</figcaption>` : ''}</figure>`;
+    }
+    if (t === 'link') {
+      if (!p.href) return '';
+      const label = esc(p.title || p.href);
+      if (p.view !== 'card') return `<p class="${cls} view-${p.view}"><a ${linkAttrs(p.href)}>${p.view === 'title' ? `<span class="el-link-icon" aria-hidden="true">🔗</span>${label}` : esc(p.href)}</a></p>`;
+      return `<a class="${cls} view-card" ${linkAttrs(p.href)}>${p.image ? `<img src="${esc(p.image)}" alt="" loading="lazy" decoding="async" />` : ''}<span class="el-link-body"><b>${label}</b>${p.desc ? `<span>${esc(p.desc)}</span>` : ''}<small>${esc(host(p.href) || 'gaokinhbac.com')}</small></span></a>`;
+    }
+    if (t === 'docs') {
+      const docs = (ctx.documents || []).filter((x) => !p.category || x.category === p.category);
+      return docs.length ? `<ul class="${cls} cols-${p.cols}">${docs.map((x) => `<li><img src="${esc(x.image_url)}" alt="${esc(x.title)}" loading="lazy" decoding="async" /><strong>${esc(x.title)}</strong>${x.note ? `<small>${esc(x.note)}</small>` : ''}</li>`).join('')}</ul>` : '';
+    }
+    if (t === 'reviews') {
+      const list = (ctx.reviews || []).slice(0, p.count);
+      return list.length ? `<ul class="${cls}">${list.map((x) => `<li><b>${esc(x.customer_name || 'Khách hàng')}</b>${x.content.split('\n').map((l) => `<p>${esc(l)}</p>`).join('')}</li>`).join('')}</ul>` : '';
+    }
     if (t === 'icon') return `<div class="${cls} art-${p.name.split(':')[0]}" aria-hidden="true"></div>`;
     if (t === 'stat') return `<div class="${cls}"><b>${esc(p.value)}</b><span>${esc(p.label)}</span>${p.note ? `<small>${esc(p.note)}</small>` : ''}</div>`;
     if (t === 'file') return p.file ? `<a class="${cls}" href="/api/news/files/${p.file}" rel="nofollow"><b>${esc(p.label || p.name)}</b></a>` : '';

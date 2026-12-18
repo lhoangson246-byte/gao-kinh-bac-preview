@@ -6,7 +6,8 @@ import { HttpError, toInteger } from '../validate.js';
 import { writeAdminAudit } from '../audit.js';
 import { todayVN } from '../shop-info.js';
 import { readLanding } from '../news-landing.js';
-import { ctaOf, dropDraft, editorState, originalLayout, priceCount, publishLayout, readLayout, readVersion, saveDraft } from '../news-layout.js';
+import { PAGES, ctaOf, dropDraft, editorState, originalLayout, pageCode, priceCount, publishLayout, readLayout, readVersion, saveDraft } from '../news-layout.js';
+import { layoutExtras } from '../layout-data.js';
 import { finishFile, openFile, putPart, sendFile } from '../news-files.js';
 import { NEWS_CATEGORIES, currentPrices, listAll, listPublished, priceSnapshot, readPostInput, readPublished } from '../news.js';
 
@@ -23,7 +24,7 @@ publicNews.get('/', (req, res) => {
   res.json({
     posts: listPublished({ category }), categories: NEWS_CATEGORIES, cta: ctaOf(layout),
     // Trang đầu bảng tin: cây phần tử + giá bán lẻ hôm nay. `landing` chỉ để máy khách còn giữ bản web cũ không bị lỗi.
-    ...(category ? {} : { layout, landing, day: todayVN(), prices: currentPrices().slice(0, Math.max(priceCount(layout), landing.prices.count)) }),
+    ...(category ? {} : { ...layoutExtras(layout), layout, landing, day: todayVN(), prices: currentPrices().slice(0, Math.max(priceCount(layout), landing.prices.count)) }),
   });
 });
 /** Tệp đính kèm trên bảng tin: ai cũng tải được. Tệp lớn lấy theo từng phần. */
@@ -61,18 +62,23 @@ const auditView = ({ body, ...post }) => ({ ...post, body_length: body?.length ?
 
 adminNews.get('/', (req, res) => res.json(all()));
 
-/* Trang đầu bảng tin: trình thiết kế kéo thả (phải đứng trước /:id). */
-const editorView = () => ({ ...editorState(), day: todayVN(), prices: currentPrices().slice(0, 30), posts: listPublished({}), categories: NEWS_CATEGORIES });
-adminNews.get('/layout', (req, res) => res.json(editorView()));
-adminNews.get('/layout/original', (req, res) => res.json({ layout: originalLayout() }));
-adminNews.get('/layout/versions/:id', (req, res) => res.json({ layout: readVersion(Number(req.params.id)) }));
-adminNews.put('/layout/draft', (req, res) => { saveDraft(req.body.layout, req.user); res.json({ ok: true }); });
-adminNews.delete('/layout/draft', (req, res) => { dropDraft(); res.json(editorView()); });
+/* Trình thiết kế kéo thả cho Bảng tin và hai trang "Về chúng tôi" (phải đứng trước /:id). `page` ở query hoặc body. */
+const pageOf = (req) => pageCode(req.body?.page || req.query.page);
+const editorView = (page) => ({
+  ...editorState(page), pages: Object.fromEntries(Object.entries(PAGES).map(([code, x]) => [code, { path: x.path, name: x.name }])),
+  day: todayVN(), prices: currentPrices().slice(0, 30), posts: listPublished({}), categories: NEWS_CATEGORIES, ...layoutExtras({ nodes: [] }, true),
+});
+adminNews.get('/layout', (req, res) => res.json(editorView(pageOf(req))));
+adminNews.get('/layout/original', (req, res) => res.json({ layout: originalLayout(pageOf(req)) }));
+adminNews.get('/layout/versions/:id', (req, res) => res.json({ layout: readVersion(pageOf(req), Number(req.params.id)) }));
+adminNews.put('/layout/draft', (req, res) => { saveDraft(pageOf(req), req.body.layout, req.user); res.json({ ok: true }); });
+adminNews.delete('/layout/draft', (req, res) => { dropDraft(pageOf(req)); res.json(editorView(pageOf(req))); });
 adminNews.post('/layout/publish', (req, res) => {
-  const { id, nodes } = publishLayout(req.body.layout, req.user);
+  const page = pageOf(req);
+  const { id, nodes } = publishLayout(page, req.body.layout, req.user);
   // Nhật ký chỉ ghi số bản; nội dung đầy đủ của 20 bản gần nhất nằm ở news_layouts.
-  writeAdminAudit(req, { action: 'news.layout.publish', entityType: 'news_layout', entityId: id, after: { version: id, elements: nodes } });
-  res.status(201).json(editorView());
+  writeAdminAudit(req, { action: 'news.layout.publish', entityType: 'news_layout', entityId: id, after: { page, version: id, elements: nodes } });
+  res.status(201).json(editorView(page));
 });
 adminNews.post('/files', (req, res) => res.status(201).json(openFile(req.body)));
 adminNews.post('/files/:id/finish', (req, res) => res.status(201).json({ file: finishFile(req.params.id) }));

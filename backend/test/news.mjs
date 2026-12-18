@@ -148,6 +148,50 @@ try {
   for (let i = 0; i < 20; i += 1) await call('/admin/news/layout/publish', { method: 'POST', token: admin, body: { layout } });
   check('Chỉ giữ 20 bản gần nhất', (await call('/admin/news/layout', { token: admin })).data.versions.length === 20);
 
+  /* Trang "Về chúng tôi" thiết kế bằng kéo thả, phần tử kiểu Lark (18/12/2026) */
+  await call('/admin/about/intro', { method: 'PUT', token: admin, body: { intro: 'Gạo Kinh Bắc giao gạo tận nơi.' } });
+  await call('/admin/about/documents', { method: 'POST', token: admin, body: { title: 'Giấy ATTP', category: 'attp', image_url: '/uploads/attp.webp' } });
+  const aboutPage = await call('/about');
+  const aboutTypes = new Set(all(aboutPage.data.layout?.nodes || []).map((n) => n.t));
+  check('Về chúng tôi chưa thiết kế: dựng từ lời giới thiệu, giấy tờ, nút liên hệ', aboutPage.status === 200 && JSON.stringify(aboutPage.data.layout).includes('giao gạo tận nơi') && aboutTypes.has('docs') && aboutTypes.has('button') && all(aboutPage.data.layout.nodes).some((n) => n.p?.auto === 'about.docsTitle' && !n.x.length) && aboutPage.data.documents?.[0]?.title === 'Giấy ATTP' && aboutPage.data.intro !== undefined, short([...aboutTypes]));
+  const reviewsPage = await call('/about/reviews');
+  check('Trang đánh giá có phần tử đánh giá và vẫn trả danh sách cũ', reviewsPage.status === 200 && all(reviewsPage.data.layout?.nodes || []).some((n) => n.t === 'reviews') && Array.isArray(reviewsPage.data.reviews) && !!reviewsPage.data.summary, short(reviewsPage.data));
+  const aboutEditor = await call('/admin/news/layout?page=about', { token: admin });
+  check('Trình thiết kế mở trang Giới thiệu, có giấy tờ và đánh giá để vẽ', aboutEditor.status === 200 && aboutEditor.data.page === 'about' && aboutEditor.data.versions.length === 0 && Array.isArray(aboutEditor.data.documents) && Array.isArray(aboutEditor.data.reviews) && aboutEditor.data.pages?.reviews?.path === '/ve-chung-toi/danh-gia', short(aboutEditor.data.page));
+  check('Mã trang lạ bị từ chối (400)', (await call('/admin/news/layout?page=orders', { token: admin })).status === 400 && (await call('/admin/news/layout/draft', { method: 'PUT', token: admin, body: { page: 'x', layout } })).status === 400);
+  const lark = { seo: { title: 'Giới thiệu', description: 'Mô tả' }, nodes: [
+    { id: 'gt', t: 'section', p: { bg_image: '/uploads/kho.webp' }, s: { shade: '1', look: 'quote' }, c: [
+      { t: 'callout', p: { icon: '💡' }, s: { bg: 'sand' }, c: [{ t: 'text', s: { look: 'quote' }, x: [{ s: 'Giao ', k: true }, { s: 'trong ngày', g: 'yellow', b: true }, { s: ' lạ', g: 'purple', k: 'yes' }] }] },
+      { t: 'callout', p: { icon: '<script>' }, c: [] },
+      { t: 'link', p: { href: 'https://zalo.me/0900000000', view: 'card', title: 'Nhóm Zalo', desc: 'Giá mỗi sáng', image: '/uploads/zalo.webp' } },
+      { t: 'link', p: { href: 'javascript:alert(1)', view: 'lạ' } },
+      { t: 'image', s: { iw: '50', align: 'c' }, p: { src: '/uploads/xe.webp', alt: 'Xe', view: 'card', caption: 'Xe giao gạo' } },
+      { t: 'image', s: { iw: '40' }, p: { src: '/uploads/xe.webp', view: 'popup' } },
+      { t: 'docs', p: { category: 'attp', cols: 9 } }, { t: 'reviews', p: { count: 500, summary: false } },
+    ] },
+  ] };
+  await call('/admin/news/layout/draft', { method: 'PUT', token: admin, body: { page: 'about', layout: lark } });
+  check('Nháp từng trang riêng: nháp Giới thiệu không lẫn sang Bảng tin', (await call('/admin/news/layout?page=about', { token: admin })).data.draft?.layout.nodes[0].id === 'gt' && (await call('/admin/news/layout', { token: admin })).data.draft === null && !JSON.stringify((await call('/about')).data.layout).includes('Nhóm Zalo'));
+  const larkPub = await call('/admin/news/layout/publish', { method: 'POST', token: admin, body: { page: 'about', layout: lark } });
+  const gt = (await call('/about')).data.layout.nodes[0];
+  const [callout, badCallout, card, badLink, pic, badPic, docs, reviews] = gt.c;
+  check('Đăng trang Giới thiệu: khách thấy ngay, Bảng tin không đổi', larkPub.status === 201 && larkPub.data.page === 'about' && gt.id === 'gt' && gt.p.bg_image === '/uploads/kho.webp' && gt.s.shade === '1' && !JSON.stringify((await call('/news')).data.layout).includes('Nhóm Zalo'), short(larkPub.data));
+  check('Khung nổi bật, gạch ngang, tô nền, trích dẫn; giá trị lạ bị bỏ', callout.p.icon === '💡' && callout.c[0].s.look === 'quote' && callout.c[0].x[0].k === true && callout.c[0].x[1].g === 'yellow' && !callout.c[0].x[2].g && !callout.c[0].x[2].k && !badCallout.p, short(callout));
+  check('Link web dạng thẻ; link "javascript:" bị bỏ, kiểu lạ thành thẻ', card.p.view === 'card' && card.p.title === 'Nhóm Zalo' && card.p.image === '/uploads/zalo.webp' && badLink.p.href === '' && badLink.p.view === 'card', short([card, badLink]));
+  check('Ảnh dạng thẻ có chú thích và cỡ; cỡ lạ, kiểu lạ bị bỏ', pic.p.view === 'card' && pic.p.caption === 'Xe giao gạo' && pic.s.iw === '50' && !badPic.s?.iw && !badPic.p.view, short([pic, badPic]));
+  check('Giấy tờ và đánh giá: số cột, số dòng bị giới hạn', docs.p.category === 'attp' && docs.p.cols === 4 && reviews.p.count === 100 && reviews.p.summary === false, short([docs, reviews]));
+  const aboutVersions = (await call('/admin/news/layout?page=about', { token: admin })).data.versions;
+  check('Bản đã đăng theo từng trang; mở bản của trang khác thì 404', aboutVersions.length === 1 && (await call(`/admin/news/layout/versions/${aboutVersions[0].id}?page=about`, { token: admin })).status === 200 && (await call(`/admin/news/layout/versions/${aboutVersions[0].id}`, { token: admin })).status === 404);
+  check('Mẫu ban đầu của trang đánh giá', JSON.stringify((await call('/admin/news/layout/original?page=reviews', { token: admin })).data.layout).includes('"t":"reviews"'));
+  check('Ảnh nền "javascript:" bị từ chối (400)', (await call('/admin/news/layout/publish', { method: 'POST', token: admin, body: { page: 'about', layout: { ...lark, nodes: [{ t: 'section', p: { bg_image: 'javascript:alert(1)' }, c: [] }] } } })).status === 400);
+  // Trang Bảng tin dựng sẵn cho Google cũng vẽ được phần tử mới.
+  const newsLark = structuredClone(layout);
+  newsLark.nodes.splice(1, 0, { t: 'section', c: [lark.nodes[0].c[0], lark.nodes[0].c[2], lark.nodes[0].c[4], { t: 'docs', p: { cols: 2 } }] });
+  await call('/admin/news/layout/publish', { method: 'POST', token: admin, body: { layout: newsLark } });
+  const seoHtml = (await page('/bang-tin')).html;
+  check('Trang dựng sẵn: khung nổi bật, tô nền, thẻ link, ảnh có chú thích, giấy tờ', seoHtml.includes('el-callout') && seoHtml.includes('<mark class="hl-yellow"><b>trong ngày</b></mark>') && seoHtml.includes('<s>Giao </s>') && /class="el el-link[^"]*view-card" href="https:\/\/zalo\.me\/0900000000" target="_blank"/.test(seoHtml) && seoHtml.includes('<figcaption>Xe giao gạo</figcaption>') && seoHtml.includes('Giấy ATTP'), short(seoHtml.slice(seoHtml.indexOf('el-callout') - 200, seoHtml.indexOf('el-callout') + 600)));
+  check('Bảng tin có phần tử giấy tờ thì API gửi kèm giấy tờ', (await call('/news')).data.documents?.length === 1);
+
   /* Tệp cho khách tải */
   const upload = async (name, bytes) => {
     const opened = await call('/admin/news/files', { method: 'POST', token: admin, body: { file_name: name, size: bytes.length } });

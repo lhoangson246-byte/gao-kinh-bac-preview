@@ -1763,6 +1763,11 @@ if (!db.prepare('SELECT 1 FROM app_migrations WHERE name = ?').get(deleteTestOrd
   if (!db.prepare('PRAGMA table_info(support_messages)').all().some((c) => c.name === 'image_id')) {
     db.exec('ALTER TABLE support_messages ADD COLUMN image_id INTEGER');
   }
+  // 18/12/2026: trang "Về chúng tôi" cũng thiết kế bằng kéo thả; mỗi trang có bản đăng và bản nháp riêng.
+  if (!db.prepare('PRAGMA table_info(news_layouts)').all().some((c) => c.name === 'page')) {
+    db.exec("ALTER TABLE news_layouts ADD COLUMN page TEXT NOT NULL DEFAULT 'news'");
+  }
+  db.exec('CREATE INDEX IF NOT EXISTS idx_news_layouts_page ON news_layouts (page, kind, id)');
 
   db.prepare('INSERT OR IGNORE INTO app_migrations (name) VALUES (?)').run(SCHEMA_VERSION);
 }

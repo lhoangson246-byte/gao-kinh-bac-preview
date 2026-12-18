@@ -6,12 +6,13 @@ import { markRange, marksOf, mergeRuns, replaceRange, runsText, splitLines } fro
  * kiểu định dạng, ghi ra bằng createElement — không bao giờ ghép HTML, nên dán từ Word hay trang khác không lẫn mã.
  * Nhiều dòng thì mỗi dòng là một thẻ .ln (giống trang khách), một dòng thì chữ nằm thẳng trong ô.
  */
-const WRAPS = [['u', 'u'], ['i', 'i'], ['b', 'b']];
+const WRAPS = [['k', 's'], ['u', 'u'], ['i', 'i'], ['b', 'b']];
 function inline(runs) {
   return runs.map((run) => {
     let node = document.createTextNode(run.s);
     for (const [key, tag] of WRAPS) if (run[key]) { const wrap = document.createElement(tag); wrap.appendChild(node); node = wrap; }
     if (run.c) { const span = document.createElement('span'); span.className = `c-${run.c}`; span.appendChild(node); node = span; }
+    if (run.g) { const mark = document.createElement('mark'); mark.className = `hl-${run.g}`; mark.appendChild(node); node = mark; }
     if (run.h) { const link = document.createElement('a'); link.setAttribute('href', run.h); link.appendChild(node); node = link; }
     return node;
   });
@@ -36,9 +37,12 @@ function read(root, oneLine) {
     if (/^(B|STRONG)$/.test(node.nodeName)) next.b = true;
     if (/^(I|EM)$/.test(node.nodeName)) next.i = true;
     if (node.nodeName === 'U') next.u = true;
+    if (/^(S|STRIKE|DEL)$/.test(node.nodeName)) next.k = true;
     if (node.nodeName === 'A') next.h = node.getAttribute('href') || '';
     const color = /^c-(\w+)$/.exec(node.className || '');
     if (color) [, next.c] = color;
+    const highlight = /^hl-(\w+)$/.exec(node.className || '');
+    if (highlight) [, next.g] = highlight;
     node.childNodes.forEach((child) => visit(child, next));
   };
   if (oneLine) root.childNodes.forEach((child) => visit(child, {}));
@@ -93,11 +97,26 @@ function select(root, [from, to], oneLine) {
   selection.addRange(range);
 }
 
+/** Khung bao quanh con trỏ (để mở menu "/" và thanh công cụ nổi ngay cạnh chữ). */
+export function caretBox() {
+  const selection = window.getSelection();
+  if (!selection.rangeCount) return null;
+  const range = selection.getRangeAt(0);
+  const rects = range.getClientRects();
+  const box = rects.length ? rects[rects.length - 1] : range.startContainer.nodeType === Node.ELEMENT_NODE ? range.startContainer.getBoundingClientRect() : range.getBoundingClientRect();
+  return { left: box.left, top: box.top, bottom: box.bottom, right: box.right };
+}
+/** Gõ đầu ô (ô còn trống) như Markdown thì đổi loại: "# " tiêu đề, "- " chấm, "1. " số, "> " trích dẫn. */
+const SHORTCUTS = { '#': 'h1', '##': 'h2', '###': 'h3', '-': 'bullet', '*': 'bullet', '1.': 'number', '>': 'quote' };
+const URL_ONLY = /^(https:\/\/[^\s"'<>]+|\/(?![/\\])[^\s]*)$/i;
+
 /**
  * `edit` = { caret: ref { id, from, to }, onSelect(id, từ, tới) }: trình thiết kế nhớ vùng đang bôi đen để thanh công cụ
  * đổi định dạng trên mô hình; ô này vẽ lại rồi bôi đen đúng chỗ cũ.
+ * Thêm (18/12/2026): onSlash({ id, query, from, to, box } | null), slashKey(phím) → true nếu menu "/" nhận phím,
+ * onShortcut(id, loại), onLink() (Ctrl+K), onPasteLink({ id, href, from, to, box }).
  */
-export default function RunsEditor({ as: Tag = 'div', id, runs, oneLine = false, lineTag = 'p', onChange, edit, placeholder = '', label, ...rest }) {
+export default function RunsEditor({ as: Tag = 'div', id, runs, oneLine = false, lineTag = 'p', onChange, edit, placeholder = '', label, shortcuts = false, enterNew = false, ...rest }) {
   const ref = useRef(null);
   const last = useRef(null);
   const shape = useRef('');
@@ -140,7 +159,19 @@ export default function RunsEditor({ as: Tag = 'div', id, runs, oneLine = false,
     inherit.current = null;
     last.current = next;
     remember();
+    const text = runsText(next);
+    const kind = shortcuts && typing && /^\S{1,3} $/.test(text) && SHORTCUTS[text.trim()];
+    if (kind) { edit.onShortcut?.(id, kind); return; }
     onChange(next);
+    // Lệnh "/": dòng đang gõ chỉ có "/chữ" và con trỏ ở cuối dòng.
+    const at = readSelection(root, oneLine);
+    if (edit.onSlash && at && at[0] === at[1]) {
+      const start = text.lastIndexOf('\n', at[1] - 1) + 1;
+      const end = text.indexOf('\n', at[1]) < 0 ? text.length : text.indexOf('\n', at[1]);
+      const lineText = text.slice(start, end);
+      const match = at[1] === end && /^\/([^\s/]{0,24})$/.exec(lineText);
+      edit.onSlash(match ? { id, query: match[1], from: start, to: end, box: caretBox() } : null);
+    }
   };
   const replaceSelected = (added) => {
     const root = ref.current;
@@ -159,22 +190,35 @@ export default function RunsEditor({ as: Tag = 'div', id, runs, oneLine = false,
     <Tag
       {...rest} ref={ref} contentEditable suppressContentEditableWarning role="textbox" aria-multiline={!oneLine} aria-label={label} data-placeholder={placeholder} spellCheck={false}
       data-empty={runsText(runs) ? undefined : ''}
-      onInput={emit} onKeyUp={remember} onPointerUp={() => window.setTimeout(remember)} onFocus={() => window.setTimeout(remember)}
+      onInput={emit} onKeyUp={remember} onPointerUp={() => window.setTimeout(remember)} onFocus={() => window.setTimeout(remember)} onBlur={() => edit.onSlash?.(null)}
       onDrop={(e) => { if (!e.dataTransfer.files.length) e.preventDefault(); }}
       onKeyDown={(e) => {
-        if (e.key === 'Enter' && !e.nativeEvent.isComposing) { e.preventDefault(); if (oneLine) e.currentTarget.blur(); else {
+        if (!e.nativeEvent.isComposing && edit.slashKey?.(e.key)) { e.preventDefault(); return; }
+        if (e.key === 'Enter' && !e.nativeEvent.isComposing) { e.preventDefault(); if (oneLine) { e.currentTarget.blur(); if (enterNew && !e.shiftKey) edit.onEnterOut?.(id); } else {
           const at = readSelection(ref.current, false);
           const before = at && marksOf(runs, at[0] - 1, at[0]);
           replaceSelected([{ s: '\n' }]);
           inherit.current = before && Object.values({ ...before, h: '' }).some(Boolean) ? { ...before, h: '' } : null;
         } }
         else if ((e.ctrlKey || e.metaKey) && ['b', 'i', 'u'].includes(e.key.toLowerCase())) { e.preventDefault(); remember(); edit.onMark(e.key.toLowerCase()); }
+        else if ((e.ctrlKey || e.metaKey) && e.shiftKey && e.key.toLowerCase() === 'x') { e.preventDefault(); remember(); edit.onMark('k'); }
+        else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k' && edit.onLink) { e.preventDefault(); remember(); edit.onLink(); }
       }}
       onPaste={async (e) => {
         if ([...e.clipboardData.files].some((file) => file.type.startsWith('image/')) && !e.clipboardData.getData('text/plain')) return;    // ảnh: trình thiết kế nhận
         e.preventDefault();
         e.stopPropagation();
         const data = { html: e.clipboardData.getData('text/html'), text: e.clipboardData.getData('text/plain') };
+        // Dán một link: thành chữ có link, rồi hỏi muốn hiện dạng link, tiêu đề hay thẻ (giống Lark).
+        const url = data.text.trim();
+        if (URL_ONLY.test(url) && url.length < 500) {
+          const at = readSelection(ref.current, oneLine);
+          if (at) {
+            replaceSelected([{ s: url, h: url }]);
+            edit.onPasteLink?.({ id, href: url, from: at[0], to: at[0] + url.length, box: caretBox() });
+            return;
+          }
+        }
         const { readClipboard } = await import('../docs/docImport.js');
         const lines = readClipboard(data).blocks.flatMap((block) => (block.k === 'text' ? [block.runs.filter((run) => run.s).map(({ s, b, i, u }) => ({ s, ...(b ? { b } : {}), ...(i ? { i } : {}), ...(u ? { u } : {}) }))]
           : block.k === 'table' ? [block.head, ...block.rows].map((row) => [{ s: row.map((cell) => (typeof cell === 'string' ? cell : cell.r.map((run) => run.s).join(''))).join('  ') }]) : []));

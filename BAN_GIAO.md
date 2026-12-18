@@ -2174,6 +2174,19 @@ Bảng chấm công mở lúc 16h00 thay cho 17h00, vẫn đóng lúc 24h00 cùn
 - Bé Gạo chỉ hiểu nội dung ảnh khi có `ANTHROPIC_API_KEY`. Chưa có thì Bé Gạo mời khách chuyển ảnh cho nhân viên, ảnh được đính sẵn. Phần đọc ảnh chưa thử với khoá thật.
 - Schema `2026-12-16-v2`. Kiểm thử: `test/news.mjs`, `test/chat.mjs`, `test/support.mjs` trong `backend` (thêm `TEST_TURSO=1` để chạy qua Turso giả).
 
+## Soạn thảo kiểu Lark, trang "Về chúng tôi" kéo thả được (18/12/2026)
+
+- **Cách sửa giống Lark Docs** (`NewsBuilder.jsx`, `Menus.jsx`, `RunsEditor.jsx`): rê chuột vào phần tử thì bên trái hiện **＋** (chèn bên dưới) và **⋮⋮** (kéo để dời, bấm để mở menu khối). Menu khối có: chuyển thành loại khác (tiêu đề 1–3, đoạn, gạch đầu dòng, đánh số, trích dẫn, khung ghi chú), màu chữ, tô nền chữ, màu nền, căn lề, thêm ảnh, đặt ảnh nền, chèn trên/dưới, nhân đôi, cắt, chép, dán, xoá.
+- Gõ **"/"** ở đoạn trống thì mở menu chèn, gõ tiếp để tìm (không cần dấu, ví dụ "3 cot"). Gõ tắt kiểu Markdown ở đầu dòng: `#`, `##`, `###`, `-`, `*`, `1.`, `>` rồi dấu cách.
+- Bôi đen chữ thì hiện **thanh nổi**: đổi loại, đậm, nghiêng, gạch chân, gạch ngang (Ctrl+Shift+X), màu chữ, tô nền (5 màu), gắn link (Ctrl+K), xoá định dạng. Thanh nổi chỉ có trên màn hình rộng.
+- **Cột**: thả phần tử sát mép trái/phải của phần tử khác thì thành cột (tối đa 10). Kéo vạch giữa hai cột để đổi bề rộng.
+- **Link**: dán một đường link vào đoạn trống thì hỏi hiện dạng Link / Tiêu đề / Thẻ. Link trong web (bài viết, `/bang-tin`, `/san-pham`…) tự điền tiêu đề. Link ngoài thì phải tự gõ tiêu đề và mô tả, vì máy chủ không đi đọc trang của người khác. Phần tử "Link web" chỉ nhận `http(s)`, `mailto:`, `tel:` và đường dẫn trong web.
+- **Ảnh**: mỗi khối, thẻ và khung đều thêm được ảnh ("🖼＋"). Ảnh có hai dạng **Chèn** (nằm trong dòng chữ) và **Thẻ** (có khung, bóng, chú thích bên dưới). Kéo góc ảnh để đổi cỡ, cỡ nhảy theo nấc 25/33/50/66/75/100%. Khối và thẻ có **ảnh nền** (thêm lớp tối để chữ dễ đọc). Chữ không chạy vòng quanh ảnh (Lark cũng vậy).
+- **Trang "Về chúng tôi"** dùng chung trình thiết kế: `/quan-tri/bang-tin/gioi-thieu` (Giới thiệu & giấy tờ) và `/quan-tri/bang-tin/danh-gia` (Khách đánh giá). Chuyển trang bằng ô chọn trên đầu trình thiết kế, hoặc nút "✏️ Sửa trang này" trên trang khách. Bảng `news_layouts` có thêm cột `page` (`news`, `about`, `reviews`). Mỗi trang có bản nháp và 20 bản đã đăng riêng.
+- Hai phần tử mới **Giấy tờ** và **Đánh giá** tự lấy dữ liệu từ Quản trị → Về chúng tôi (`backend/src/layout-data.js`). Ảnh giấy tờ và đánh giá vẫn nhập ở đó như cũ. Trang Giới thiệu chưa đăng lần nào thì tự dựng từ đoạn giới thiệu cũ, giấy tờ và nút liên hệ. Các tiêu đề dựng sẵn để trống và tự dịch theo ngôn ngữ của khách (thuộc tính `auto`). Gõ chữ vào tiêu đề thì chữ gõ thay thế.
+- API: các route `/api/admin/news/layout*` nhận thêm `page` (query khi GET/DELETE, body khi lưu/đăng), thiếu thì là `news`. `/api/about` và `/api/about/reviews` trả thêm `layout`. Schema `2026-12-18-v1`.
+- Kiểm thử: `test/news.mjs` (72 mục, có phần trang Về chúng tôi, giá trị lạ bị bỏ, link `javascript:` bị chặn), `test/about-track.mjs`.
+
 ## Tự kiểm tra an toàn
 
 Có hai nhóm việc: nhóm máy kiểm tra hộ được, và nhóm chỉ chủ cửa hàng kiểm tra được.

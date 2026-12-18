@@ -1,7 +1,7 @@
 import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { api } from '../../api';
 import { IconArt } from './Elements.jsx';
-import { LABELS, STYLES_FOR, STYLE_FIELDS, cleanHref, formatSize, setProps, setStyle, styleOptions } from './layout.js';
+import { CALLOUT_ICONS, LABELS, STYLES_FOR, STYLE_FIELDS, cleanHref, formatSize, setProps, setStyle, styleOptions } from './layout.js';
 
 const ImagePicker = lazy(() => import('../ImagePicker.jsx'));
 
@@ -74,8 +74,48 @@ function FileField({ node, set }) {
 function Props({ node, set }) {
   const p = node.p || {};
   switch (node.t) {
-    case 'section': return <Text label="Tên neo (để link tới khối này, ví dụ #bang-gia)" max={40} value={p.anchor || ''} placeholder="bang-gia" onChange={(v) => set({ anchor: v.toLowerCase().replace(/[^a-z0-9-]/g, '') })} />;
-    case 'card': return <HrefField label="Bấm vào cả thẻ thì mở" value={p.href} onChange={(href) => set({ href })} />;
+    case 'section': return (
+      <>
+        <Text label="Tên neo (để link tới khối này, ví dụ #bang-gia)" max={40} value={p.anchor || ''} placeholder="bang-gia" onChange={(v) => set({ anchor: v.toLowerCase().replace(/[^a-z0-9-]/g, '') })} />
+        <Photo label="Ảnh nền của khối (tuỳ chọn)" value={p.bg_image || ''} onChange={(bg_image) => set({ bg_image })} />
+        <small>Ảnh nền tối thì bật “Phủ tối ảnh nền” bên dưới để chữ trắng dễ đọc.</small>
+      </>
+    );
+    case 'card': return (
+      <>
+        <HrefField label="Bấm vào cả thẻ thì mở" value={p.href} onChange={(href) => set({ href })} />
+        <Photo label="Ảnh nền của thẻ (tuỳ chọn)" value={p.bg_image || ''} onChange={(bg_image) => set({ bg_image })} />
+      </>
+    );
+    case 'callout': return (
+      <div className="nb-icons emoji" role="group" aria-label="Biểu tượng của khung">
+        {['', ...CALLOUT_ICONS].map((icon) => <button key={icon || 'none'} type="button" aria-label={icon || 'Không biểu tượng'} aria-pressed={(p.icon || '') === icon} onClick={() => set({ icon })}>{icon || 'Không'}</button>)}
+      </div>
+    );
+    case 'link': return (
+      <>
+        <HrefField label="Link" value={p.href} onChange={(href) => set({ href })} />
+        <Pick label="Hiện dạng" value={p.view} onChange={(view) => set({ view })} options={[['card', 'Thẻ: ảnh, tiêu đề, mô tả'], ['title', 'Tiêu đề'], ['link', 'Link (hiện nguyên đường dẫn)']]} />
+        <Text label="Tiêu đề" max={160} value={p.title || ''} onChange={(title) => set({ title })} />
+        {p.view === 'card' && <Text label="Mô tả ngắn" max={300} rows={3} value={p.desc || ''} onChange={(desc) => set({ desc })} />}
+        {p.view === 'card' && <Photo label="Ảnh trên thẻ (tuỳ chọn)" value={p.image || ''} onChange={(image) => set({ image })} />}
+        <small>Link tới trang ngoài mở trong thẻ mới. Web không tự đọc trang ngoài, nên tiêu đề và mô tả do anh/chị gõ.</small>
+      </>
+    );
+    case 'docs': return (
+      <>
+        <p className="muted">Lấy ảnh giấy tờ ở Quản trị → Về chúng tôi (thêm, sửa, sắp thứ tự ở đó).</p>
+        <Pick label="Loại giấy tờ" value={p.category} onChange={(category) => set({ category })} options={[['', 'Tất cả'], ['attp', 'An toàn thực phẩm'], ['cong-bo', 'Công bố sản phẩm'], ['khac', 'Giấy tờ khác']]} />
+        <Pick label="Số cột" value={p.cols} onChange={(v) => set({ cols: Number(v) })} options={[[2, '2 cột'], [3, '3 cột'], [4, '4 cột']]} />
+      </>
+    );
+    case 'reviews': return (
+      <>
+        <p className="muted">Lấy đánh giá ở Quản trị → Về chúng tôi.</p>
+        <Num label="Số đánh giá hiện" min={1} max={100} value={p.count} onChange={(count) => set({ count })} />
+        <label className="nb-check"><input type="checkbox" checked={p.summary} onChange={(e) => set({ summary: e.target.checked })} /> Hiện điểm trung bình</label>
+      </>
+    );
     case 'tag': return <HrefField label="Bấm vào nhãn thì mở" value={p.href} onChange={(href) => set({ href })} />;
     case 'heading': return <Pick label="Cấp tiêu đề (Google đọc theo cấp)" value={p.level} onChange={(v) => set({ level: Number(v) })} options={[[1, 'H1: tên trang, chỉ một'], [2, 'H2: tên khối'], [3, 'H3: tên thẻ, mục nhỏ']]} />;
     case 'button': return (
@@ -90,6 +130,8 @@ function Props({ node, set }) {
     case 'image': return (
       <>
         <Photo label="Ảnh" value={p.src} onChange={(src) => set({ src })} optional={false} />
+        <Pick label="Kiểu ảnh" value={p.view || ''} onChange={(view) => set({ view })} options={[['', 'Chèn: ảnh nằm trong nội dung'], ['card', 'Dạng thẻ: có khung, bóng và chú thích']]} />
+        <Text label="Chú thích dưới ảnh" max={200} value={p.caption || ''} placeholder="Ví dụ: Xe giao gạo buổi sáng" onChange={(caption) => set({ caption })} />
         <Text label="Mô tả ảnh (cho Google và người khiếm thị)" max={200} value={p.alt || ''} placeholder="Ví dụ: Kho gạo Kinh Bắc ở Bồ Sơn" onChange={(alt) => set({ alt })} />
         <HrefField label="Bấm vào ảnh thì mở" value={p.href} onChange={(href) => set({ href })} />
       </>

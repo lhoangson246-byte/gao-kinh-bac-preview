@@ -1,5 +1,6 @@
 import { ListSkeleton } from './Skeleton.jsx';
 import { lazy, Suspense, useEffect, useState } from 'react';
+import { Link } from 'react-router-dom';
 import { api, vietnamDate } from '../api';
 const ImagePicker = lazy(() => import('./ImagePicker.jsx'));
 
@@ -74,8 +75,17 @@ export default function AboutManager() {
       {message && <p className="alert success" role="status">{message}</p>}
 
       <section className="form-card flat">
+        <h2>Bố cục trang “Về chúng tôi”</h2>
+        <p className="field-help">Kéo thả để sắp xếp các phần, thêm chữ, ảnh, link, khung nổi bật ngay trên trang. Giấy tờ và đánh giá nhập ở bên dưới rồi tự hiện vào trang.</p>
+        <div className="form-actions">
+          <Link className="btn btn-primary" to="/quan-tri/bang-tin/gioi-thieu">✏️ Thiết kế trang Giới thiệu &amp; giấy tờ</Link>
+          <Link className="btn btn-secondary" to="/quan-tri/bang-tin/danh-gia">✏️ Thiết kế trang Khách đánh giá</Link>
+        </div>
+      </section>
+
+      <section className="form-card flat">
         <h2>Lời giới thiệu cửa hàng</h2>
-        <p className="field-help">Hiện đầu trang “Về chúng tôi”. Để trống thì khách không thấy phần này. Cách một dòng trống để chia đoạn.</p>
+        <p className="field-help">Dùng làm đoạn mở đầu khi trang “Về chúng tôi” chưa được thiết kế. Đã bấm “Đăng lên web” trong trình thiết kế thì sửa chữ thẳng trên trang. Cách một dòng trống để chia đoạn.</p>
         <textarea className="input" rows={6} maxLength={3000} value={intro} onChange={(e) => setIntro(e.target.value)}
                   placeholder="Ví dụ: Gạo Kinh Bắc bán lẻ gạo cho gia đình và bếp ăn tại Bắc Ninh từ năm…" />
         {errors.intro_scope && <p className="alert error">{errors.intro_scope}</p>}

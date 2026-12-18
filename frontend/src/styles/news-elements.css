@@ -74,7 +74,7 @@ ul.el-text, ol.el-text { padding-left: 1.5em; } ul.el-text { list-style: disc; }
 .el-page .el-text .ln { margin: 0; white-space: pre-wrap; } .el-text .ln + .ln { margin-top: .3em; }
 .el-text.color-muted { text-wrap: pretty; } .el-in > .el-heading + .el-text { margin-top: -.5em; }
 .el-section > .el-in > .el-text.align-c { max-width: 68ch; align-self: center; }
-.el a:not(.btn):not(.el-tag):not(.el-cover):not(.el-file):not(.news-cats a):not(.news-card a) { color: inherit; font-weight: 700; text-underline-offset: 2px; }
+.el a:not(.btn):not(.el-tag):not(.el-cover):not(.el-file):not(.el-link):not(.news-cats a):not(.news-card a) { color: inherit; font-weight: 700; text-underline-offset: 2px; }
 .el-tag { align-self: flex-start; display: inline-block; flex: 0 0 auto; padding: .15em .7em; border-radius: .5em; background: #e7efe9; color: var(--green-950); font-size: .84em; font-weight: 800; text-decoration: none; }
 .el-tag.look-pill { padding: .45em 1em; border-radius: 99px; }
 .el-tag.bg-sand { color: #5d4510; }
@@ -107,8 +107,9 @@ ul.el-text, ol.el-text { padding-left: 1.5em; } ul.el-text { list-style: disc; }
 .el-card > .bleed-1:first-child { margin-top: calc(-1 * var(--cp)); border-radius: calc(1em - 1px) calc(1em - 1px) 0 0; }
 .el-card > .bleed-1:last-child { margin-bottom: calc(-1 * var(--cp)); border-radius: 0 0 calc(1em - 1px) calc(1em - 1px); }
 .look-arch { position: relative; min-height: clamp(17em, 40cqw, 29.5em); padding-left: .55em; border-radius: 15% 0 0 15% / 50% 0 0 50%; background: var(--gold); }
-.look-arch > img, .look-arch > svg, .look-arch > a, .look-arch > .el-noimage { position: absolute; inset: 0 0 0 .55em; width: calc(100% - .55em) !important; height: 100% !important; border-radius: 15% 0 0 15% / 50% 0 0 50%; object-fit: cover; overflow: hidden; }
-.look-arch > a > img { width: 100%; height: 100%; object-fit: cover; }
+.look-arch > img, .look-arch > svg, .look-arch > a, .look-arch > .el-noimage, .look-arch > .el-pic { position: absolute; inset: 0 0 0 .55em; width: calc(100% - .55em) !important; height: 100% !important; border-radius: 15% 0 0 15% / 50% 0 0 50%; object-fit: cover; overflow: hidden; }
+.look-arch > a > img, .look-arch > .el-pic img, .look-arch > .el-pic a { width: 100%; height: 100%; object-fit: cover; }
+.look-arch > figcaption { display: none; }
 
 /* ---------- Đầu trang và dải đè ---------- */
 .look-hero > .el-in { padding-block: 0; }
@@ -117,6 +118,57 @@ ul.el-text, ol.el-text { padding-left: 1.5em; } ul.el-text { list-style: disc; }
 .look-hero > .el-in > .el-row > .look-arch:last-child { align-self: stretch; margin-right: calc(-1 * var(--edge)); }
 .look-lift { z-index: 1; }
 .look-lift > .el-in { margin-top: -5.1em; padding-block: 0 1.2em; }
+
+/* ---------- Ảnh: chèn hoặc dạng thẻ, có chú thích, cỡ theo nấc (18/12/2026) ---------- */
+figure.el-image { display: flex; flex-direction: column; gap: .45em; margin: 0; }
+.el-image > .el-pic { overflow: hidden; border-radius: inherit; }
+.el-image[class*='ratio-'] { aspect-ratio: auto; }
+.el-image.ratio-1x1 > .el-pic { aspect-ratio: 1; } .el-image.ratio-4x3 > .el-pic { aspect-ratio: 4 / 3; } .el-image.ratio-16x9 > .el-pic { aspect-ratio: 16 / 9; } .el-image.ratio-3x4 > .el-pic { aspect-ratio: 3 / 4; }
+.el-image figcaption { color: var(--m); font-size: .86em; line-height: 1.4; text-align: center; }
+.el-image.view-card { gap: .6em; padding: .55em; overflow: visible; border: 1px solid var(--border); border-radius: 1em; background: #fff; box-shadow: 0 6px 18px rgba(23, 61, 44, .09); }
+.el-image.view-card > .el-pic { border-radius: .65em; }
+.el-image.view-card figcaption { padding: 0 .35em .25em; color: #2c3530; font-weight: 650; text-align: left; }
+.el-image.iw-25 { width: 25%; } .el-image.iw-33 { width: 33.333%; } .el-image.iw-50 { width: 50%; } .el-image.iw-66 { width: 66.666%; } .el-image.iw-75 { width: 75%; } .el-image.iw-100 { width: 100%; }
+.el-row > .el-image[class*='iw-'] { flex: 0 0 auto; }
+.el-image[class*='iw-']:not(.align-r):not(.align-l) { align-self: center; } .el-image.align-l { align-self: flex-start; }
+
+/* ---------- Ảnh nền cho khối ngang / thẻ ---------- */
+.el:has(> .el-backdrop) { position: relative; isolation: isolate; overflow: hidden; }
+.el-backdrop { position: absolute; inset: 0; z-index: -1; width: 100%; height: 100%; object-fit: cover; pointer-events: none; }
+.el.shade-1 { --h: #fff; --m: #e3ece6; color: #fff; }
+.el.shade-1::after { content: ''; position: absolute; inset: 0; z-index: -1; background: linear-gradient(rgba(12, 32, 22, .5), rgba(12, 32, 22, .72)); pointer-events: none; }
+
+/* ---------- Chữ: gạch ngang, tô nền, trích dẫn, khung nổi bật ---------- */
+.hl-yellow { background-color: #fff0a6; } .hl-green { background-color: #d6f2d0; } .hl-blue { background-color: #d9e8ff; } .hl-red { background-color: #fddcd9; } .hl-grey { background-color: #e9eaec; }
+mark[class*='hl-'] { padding: 0 .12em; border-radius: .2em; color: inherit; -webkit-box-decoration-break: clone; box-decoration-break: clone; }
+.el-text.look-quote { padding: .15em 0 .15em 1em; border-left: .22em solid #c9ccd1; color: #4b5650; }
+.el-callout { display: flex; align-items: flex-start; gap: .7em; padding: 1em 1.1em; border-radius: .8em; background: #fbf0d6; }
+.el-callout.pad-0 { padding: 0; } .el-callout.pad-s { padding: .7em .8em; } .el-callout.pad-l { padding: 1.6em 1.7em; }
+.el-callout-icon { flex: 0 0 auto; font-size: 1.3em; line-height: 1.35; }
+.el-callout-in { display: flex; flex: 1; flex-direction: column; gap: .5em; min-width: 0; }
+.el-callout.gap-0 > .el-callout-in { gap: 0; } .el-callout.gap-m > .el-callout-in { gap: 1em; } .el-callout.gap-l > .el-callout-in { gap: 1.6em; }
+
+/* ---------- Link web: dạng link, tiêu đề, thẻ (giống Lark) ---------- */
+.el-link { margin: 0; }
+.el-page .el-link.view-link a, .el-link .el-a { color: #1f5fbf; font-weight: 500; text-decoration: underline; text-underline-offset: 2px; overflow-wrap: anywhere; }
+.el-page .el-link.view-title a, .el-link.view-title .el-a { display: inline-flex; align-items: center; gap: .45em; max-width: 100%; padding: .35em .75em; border: 1px solid var(--border); border-radius: .55em; background: #fff; color: var(--green-950); font-weight: 700; text-decoration: none; }
+.el-link-icon { font-size: .9em; }
+.el-link.view-card { display: flex; align-items: stretch; align-self: stretch; max-width: 46em; overflow: hidden; border: 1px solid var(--border); border-radius: .9em; background: #fff; color: #2c3530; text-decoration: none; box-shadow: 0 2px 10px rgba(23, 61, 44, .06); transition: box-shadow .15s ease, border-color .15s ease; }
+a.el-link.view-card:hover { border-color: #b8c6bd; box-shadow: 0 8px 22px rgba(23, 61, 44, .13); }
+.el-link.view-card > img { flex: 0 0 32%; width: 32%; min-height: 6.5em; object-fit: cover; }
+.el-link-body { display: flex; flex: 1; flex-direction: column; justify-content: center; gap: .25em; min-width: 0; padding: .85em 1.1em; }
+.el-link-body > b { color: var(--green-950); line-height: 1.35; }
+.el-link-body > span { display: -webkit-box; overflow: hidden; color: var(--muted); font-size: .9em; line-height: 1.45; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+.el-link-body > small { color: #1f5fbf; font-size: .8em; }
+.el-link.view-empty { display: flex; align-items: center; gap: .6em; padding: .6em .8em; border: 1.5px dashed #b9b29d; border-radius: .7em; background: #f6f3ea; }
+.el-link.view-empty .input { flex: 1; min-height: 2.5em; font-size: .95em; }
+
+/* ---------- Giấy tờ, đánh giá (trang Về chúng tôi) ---------- */
+.el-docs.about-docs { grid-template-columns: repeat(var(--cols, 3), minmax(0, 1fr)); gap: 1.1em; }
+.el-docs.cols-2 { --cols: 2; } .el-docs.cols-3 { --cols: 3; } .el-docs.cols-4 { --cols: 4; }
+.el-docs strong { color: var(--green-950); font-size: .98em; } .el-docs small { color: var(--muted); font-size: .85em; }
+.el-reviews { display: grid; gap: .8em; }
+.el-reviews .review-summary { margin: 0; }
 
 /* ---------- Con số, đường kẻ, tệp ---------- */
 .divide-1 { gap: 0; }
@@ -209,6 +261,8 @@ a.el-file:hover { border-color: var(--green-800); }
   .el-posts .news-cats a { padding: .45em .95em; font-size: 1em; }
   .el-row.scroll-1 > .el-card { flex-basis: 10.4em; }
   .el-file { gap: .7em; padding: .7em; }
+  .el-docs.about-docs { gap: .6em; }
+  .el-link.view-card > img { flex-basis: 30%; width: 30%; min-height: 5em; } .el-link-body { padding: .6em .75em; }
   .nl-arrow { width: 38px; height: 38px; } .nl-arrow.left { left: -6px; } .nl-arrow.right { right: -6px; }
   .nl-cta-text { padding: 2em .4em 2.2em 12px; }
   .el-page .nl-cta h2 { font-size: 1.5em; }

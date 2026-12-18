@@ -4,7 +4,8 @@
  * Danh sách loại và mã kiểu dáng phải khớp với backend/src/news-layout.js (máy chủ bỏ mọi thứ không có trong danh sách).
  * File này chỉ có dữ liệu và hàm thuần, không đụng tới giao diện.
  */
-export const CONTAINERS = ['section', 'row', 'column', 'card'];
+export const CONTAINERS = ['section', 'row', 'column', 'card', 'callout'];
+export const MAX_COLUMNS = 10;
 export const TOP_TYPES = ['section', 'cta'];
 /** true = chỉ một dòng. */
 export const TEXT_TYPES = { heading: true, text: false, tag: true, button: true };
@@ -15,11 +16,15 @@ export const LABELS = {
   section: 'Khối ngang', row: 'Hàng', column: 'Cột', card: 'Thẻ (card)', heading: 'Tiêu đề', text: 'Đoạn chữ', tag: 'Nhãn (tag)', button: 'Nút bấm',
   image: 'Ảnh', icon: 'Hình vẽ', stat: 'Con số', file: 'Tệp tải về', divider: 'Đường kẻ', spacer: 'Khoảng trống',
   prices: 'Giá gạo hôm nay', posts: 'Bài viết', cta: 'Khung mời chat',
+  callout: 'Khung nổi bật', link: 'Link web', docs: 'Giấy tờ chứng nhận', reviews: 'Khách đánh giá',
 };
 export const GLYPHS = {
   section: '▭', row: '◫', column: '▤', card: '▢', heading: 'H', text: '¶', tag: '🏷', button: '⬭', image: '🖼', icon: '✿', stat: '№', file: '📎',
-  divider: '—', spacer: '↕', prices: '₫', posts: '📰', cta: '💬',
+  divider: '—', spacer: '↕', prices: '₫', posts: '📰', cta: '💬', callout: '💡', link: '🔗', docs: '📜', reviews: '⭐',
 };
+/** Tô nền chữ như bút dạ quang (mã khớp HIGHLIGHTS ở máy chủ). */
+export const HIGHLIGHTS = [['yellow', 'Vàng'], ['green', 'Xanh lá'], ['blue', 'Xanh dương'], ['red', 'Đỏ'], ['grey', 'Xám']];
+export const CALLOUT_ICONS = ['💡', '📢', '⚠️', '✅', '📌', '🌾', '🚚', '☎️', '⭐', '❗', '🎁'];
 
 /** Nhóm kiểu dáng → [tên hiện ra, [[mã, nhãn]]]; mã '' = mặc định. */
 export const STYLE_FIELDS = {
@@ -43,16 +48,21 @@ export const STYLE_FIELDS = {
   divide: ['Vạch ngăn', [['1', 'Có']]],
   bleed: ['Tràn mép thẻ', [['1', 'Có']]],
   look: ['Kiểu đặc biệt', []],
+  iw: ['Cỡ ảnh', [['25', '1/4'], ['33', '1/3'], ['50', '1/2'], ['66', '2/3'], ['75', '3/4'], ['100', 'Hết bề ngang']]],
+  shade: ['Phủ tối ảnh nền', [['1', 'Có (chữ trắng)']]],
 };
-const LOOKS = { section: [['hero', 'Đầu trang'], ['lift', 'Đè lên khối trên']], image: [['arch', 'Viền cong vàng']], icon: [['arch', 'Viền cong vàng']], tag: [['pill', 'Viên thuốc'], ['corner', 'Ở góc thẻ']] };
+const LOOKS = { section: [['hero', 'Đầu trang'], ['lift', 'Đè lên khối trên']], image: [['arch', 'Viền cong vàng']], icon: [['arch', 'Viền cong vàng']], tag: [['pill', 'Viên thuốc'], ['corner', 'Ở góc thẻ']], text: [['quote', 'Trích dẫn']] };
+export const IMAGE_SIZES = STYLE_FIELDS.iw[1].map(([code]) => Number(code));
 export const styleOptions = (type, key) => (key === 'look' ? LOOKS[type] || [] : STYLE_FIELDS[key][1]);
 export const STYLES_FOR = {
-  section: ['bg', 'color', 'pad', 'gap', 'align', 'width', 'look'],
+  section: ['bg', 'shade', 'color', 'pad', 'gap', 'align', 'width', 'look'],
+  callout: ['bg', 'color', 'pad', 'gap', 'align', 'radius', 'border', 'w'],
+  link: ['align', 'w'], docs: ['w'], reviews: ['w'],
   row: ['gap', 'valign', 'just', 'scroll', 'divide', 'bg', 'color', 'pad', 'radius', 'border', 'shadow', 'w'],
   column: ['gap', 'align', 'bg', 'color', 'pad', 'radius', 'border', 'shadow', 'w'],
-  card: ['bg', 'color', 'pad', 'gap', 'align', 'radius', 'border', 'shadow', 'w'],
-  heading: ['size', 'align', 'color', 'w'], text: ['size', 'align', 'color', 'list', 'w'], tag: ['look', 'bg', 'color', 'size', 'align'],
-  button: ['size', 'align', 'w'], image: ['ratio', 'fit', 'align', 'radius', 'border', 'shadow', 'bleed', 'look', 'w'],
+  card: ['bg', 'shade', 'color', 'pad', 'gap', 'align', 'radius', 'border', 'shadow', 'w'],
+  heading: ['size', 'align', 'color', 'w'], text: ['look', 'size', 'align', 'color', 'list', 'w'], tag: ['look', 'bg', 'color', 'size', 'align'],
+  button: ['size', 'align', 'w'], image: ['iw', 'align', 'ratio', 'fit', 'radius', 'border', 'shadow', 'bleed', 'look', 'w'],
   icon: ['size', 'ratio', 'bg', 'color', 'radius', 'bleed', 'look', 'w'], stat: ['size', 'color', 'w'], file: ['bg', 'radius', 'border', 'w'],
   divider: ['color', 'w'], spacer: [], prices: ['w'], posts: [], cta: [],
 };
@@ -93,6 +103,17 @@ export const MAKE = {
   prices: () => el('prices', null, { p: { count: 8, cols: 2 } }),
   posts: () => el('posts', null, { p: { count: 6, category: '', cats: true } }),
   cta: () => el('cta', null, { p: { title: 'Cần tư vấn chọn gạo?', text: 'Hỏi Bé Gạo hoặc gọi cửa hàng, em trả lời ngay.', image_url: '' } }),
+  h1: () => heading(1, ''), h2: () => heading(2, ''), h3: () => heading(3, ''),
+  paragraph: () => text(''),
+  bullet: () => el('text', { list: 'bullet' }, { x: [] }),
+  number: () => el('text', { list: 'number' }, { x: [] }),
+  quote: () => el('text', { look: 'quote' }, { x: [] }),
+  callout: () => el('callout', { bg: 'sand', radius: 'm', pad: 'm' }, { p: { icon: '💡' }, c: [text('')] }),
+  link: () => el('link', null, { p: { href: '', view: 'card', title: '', desc: '', image: '' } }),
+  imageCard: () => el('image', { iw: '50', align: 'c' }, { p: { src: '', alt: '', view: 'card', caption: '' } }),
+  row4: () => box('row', { gap: 'm' }, box('column', null), box('column', null), box('column', null), box('column', null)),
+  docs: () => el('docs', null, { p: { category: '', cols: 3 } }),
+  reviews: () => el('reviews', null, { p: { count: 30, summary: true } }),
   /* Mẫu có sẵn */
   imageText: () => box('section', { pad: 'm' }, box('row', { gap: 'l', valign: 'center' }, image({ w: '6', radius: 'l', ratio: '4x3', fit: 'cover' }),
     box('column', { w: '6' }, heading(2, 'Tiêu đề giới thiệu'), text('Viết vài câu giới thiệu ở đây.'), button('staff', 'secondary')))),
@@ -105,12 +126,81 @@ export const MAKE = {
     ...['years', 'partners', 'truck'].map((x) => el('stat', null, { p: { icon: `stat:${x}`, value: '100+', label: 'Nhãn con số', note: '' } })))),
   files: () => box('section', { pad: 'm', width: 'narrow' }, heading(2, 'Tài liệu tải về', { align: 'c' }), MAKE.file(), MAKE.file()),
 };
-export const PALETTE = [
-  ['Bố cục', [['section', 'Khối ngang', '▭'], ['row', 'Hàng 2 cột', '◫'], ['row3', 'Hàng 3 cột', '▥'], ['column', 'Cột', '▤'], ['card', 'Thẻ (card)', '▢']]],
-  ['Nội dung', ['heading', 'text', 'tag', 'button', 'image', 'file', 'icon', 'stat', 'divider', 'spacer'].map((t) => [t, LABELS[t], GLYPHS[t]])],
-  ['Tự cập nhật', ['prices', 'posts', 'cta'].map((t) => [t, LABELS[t], GLYPHS[t]])],
-  ['Mẫu có sẵn', [['imageText', 'Ảnh và chữ', '🖼¶'], ['cards3', 'Ba thẻ ảnh', '▢▢▢'], ['notice', 'Thông báo', '📣'], ['stats', 'Dải con số', '№№'], ['files', 'Danh sách tệp', '📎']]],
+/**
+ * Danh mục chèn (bảng bên trái, nút "+" và lệnh "/"), xếp nhóm giống Lark: [mã, tên, biểu tượng, mô tả, từ khoá].
+ * Mã bắt đầu bằng "pick:" thì mở chọn tệp từ máy trước rồi mới chèn.
+ */
+export const INSERT_GROUPS = [
+  ['Chữ', [
+    ['paragraph', 'Đoạn chữ', '¶', 'Chữ thường, nhiều dòng', 'text doan chu p'],
+    ['h1', 'Tiêu đề 1', 'H1', 'Tên trang, chỉ một', 'heading tieu de h1 #'],
+    ['h2', 'Tiêu đề 2', 'H2', 'Tên một khối', 'heading tieu de h2 ##'],
+    ['h3', 'Tiêu đề 3', 'H3', 'Tên thẻ, mục nhỏ', 'heading tieu de h3 ###'],
+    ['bullet', 'Danh sách chấm', '•', 'Gõ "- " đầu dòng', 'list danh sach cham bullet'],
+    ['number', 'Danh sách số', '1.', 'Gõ "1. " đầu dòng', 'list danh sach so number'],
+    ['quote', 'Trích dẫn', '❝', 'Gõ "> " đầu dòng', 'quote trich dan'],
+    ['callout', 'Khung nổi bật', '💡', 'Nền màu, có biểu tượng', 'callout khung noi bat highlight'],
+    ['divider', 'Đường kẻ', '—', 'Ngăn hai phần', 'divider duong ke hr'],
+  ]],
+  ['Ảnh, tệp, link', [
+    ['pick:image', 'Ảnh từ máy', '🖼', 'Chèn ảnh vào trang', 'image anh hinh photo'],
+    ['pick:imageCard', 'Ảnh dạng thẻ', '🖼▢', 'Ảnh có khung và chú thích', 'image card anh the'],
+    ['image', 'Ô ảnh trống', '⬚', 'Thả ảnh vào sau', 'image anh trong'],
+    ['pick:file', 'Tệp tải về', '📎', 'PDF, Word, Excel ≤ 20 MB', 'file tep tai ve pdf'],
+    ['link', 'Link web', '🔗', 'Hiện dạng link, tiêu đề hoặc thẻ', 'link lien ket url web'],
+    ['button', 'Nút bấm', '⬭', 'Mở trang, gọi, chat', 'button nut'],
+    ['tag', 'Nhãn (tag)', '🏷', 'Chữ nhỏ có nền', 'tag nhan'],
+  ]],
+  ['Bố cục', [
+    ['section', 'Khối ngang', '▭', 'Một phần của trang', 'section khoi'],
+    ['row', '2 cột', '◫', 'Kéo vạch giữa để đổi bề rộng', 'columns cot 2'],
+    ['row3', '3 cột', '▥', '', 'columns cot 3'],
+    ['row4', '4 cột', '▦', '', 'columns cot 4'],
+    ['card', 'Thẻ (card)', '▢', 'Khung trắng có bóng', 'card the'],
+    ['stat', 'Con số', '№', 'Số lớn và nhãn', 'stat con so'],
+    ['icon', 'Hình vẽ', '✿', 'Hình minh hoạ có sẵn', 'icon hinh ve'],
+    ['spacer', 'Khoảng trống', '↕', '', 'spacer khoang trong'],
+  ]],
+  ['Tự cập nhật', [
+    ['prices', 'Giá gạo hôm nay', '₫', 'Lấy giá bán lẻ trên web', 'gia prices'],
+    ['posts', 'Bài viết', '📰', 'Bài mới nhất của Bảng tin', 'bai viet posts'],
+    ['docs', 'Giấy tờ chứng nhận', '📜', 'Ảnh giấy tờ ở Quản trị → Về chúng tôi', 'giay to chung nhan docs'],
+    ['reviews', 'Khách đánh giá', '⭐', 'Đánh giá ở Quản trị → Về chúng tôi', 'danh gia reviews'],
+    ['cta', 'Khung mời chat', '💬', 'Hỏi Bé Gạo, gọi, Zalo', 'cta chat'],
+  ]],
+  ['Mẫu có sẵn', [
+    ['imageText', 'Ảnh và chữ', '🖼¶', 'Ảnh một bên, chữ một bên', 'mau anh chu'],
+    ['cards3', 'Ba thẻ ảnh', '▢▢▢', '', 'mau the'],
+    ['notice', 'Thông báo', '📣', '', 'mau thong bao'],
+    ['stats', 'Dải con số', '№№', '', 'mau con so'],
+    ['files', 'Danh sách tệp', '📎📎', '', 'mau tep'],
+  ]],
 ];
+export const PALETTE = INSERT_GROUPS.map(([group, items]) => [group, items.map(([key, name, sign]) => [key, name, sign])]);
+/** Bỏ dấu tiếng Việt để tìm "tieu de" ra "Tiêu đề". */
+export const plain = (value) => String(value || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/g, 'd').replace(/Đ/g, 'D').toLowerCase();
+export function searchInsert(query) {
+  const q = plain(query).trim();
+  return INSERT_GROUPS.map(([group, items]) => [group, items.filter(([key, name, , desc, words]) => !q || plain(`${name} ${desc} ${words} ${key}`).includes(q))]).filter(([, items]) => items.length);
+}
+
+/** "Chuyển thành" của Lark: đổi loại chữ mà giữ nguyên nội dung. */
+export const TURN_INTO = [['paragraph', 'Đoạn chữ', '¶'], ['h1', 'Tiêu đề 1', 'H1'], ['h2', 'Tiêu đề 2', 'H2'], ['h3', 'Tiêu đề 3', 'H3'], ['bullet', 'Danh sách chấm', '•'], ['number', 'Danh sách số', '1.'], ['quote', 'Trích dẫn', '❝'], ['callout', 'Khung nổi bật', '💡']];
+export function kindOf(node) {
+  if (node?.t === 'heading') return `h${node.p?.level || 2}`;
+  if (node?.t !== 'text') return '';
+  return node.s?.list || (node.s?.look === 'quote' ? 'quote' : 'paragraph');
+}
+export function turnInto(node, kind) {
+  const x = node.x || [];
+  const keep = Object.fromEntries(Object.entries(node.s || {}).filter(([key]) => ['align', 'color', 'w'].includes(key)));
+  const base = { id: node.id, x };
+  if (/^h[123]$/.test(kind)) return { ...base, t: 'heading', ...(Object.keys(keep).length ? { s: keep } : {}), p: { level: Number(kind[1]) }, x: x.map((run) => ({ ...run, s: run.s.replace(/\n+/g, ' ') })) };
+  const s = { ...keep, ...(kind === 'bullet' || kind === 'number' ? { list: kind } : {}), ...(kind === 'quote' ? { look: 'quote' } : {}), ...(node.t === 'text' && node.s?.size ? { size: node.s.size } : {}) };
+  const textNode = { ...base, t: 'text', ...(Object.keys(s).length ? { s } : {}) };
+  if (kind === 'callout') return el('callout', { bg: 'sand', radius: 'm', pad: 'm' }, { p: { icon: '💡' }, c: [{ ...textNode, s: keep }] });
+  return textNode;
+}
 
 /* ---------- Thao tác trên cây (không sửa tại chỗ) ---------- */
 export function* walk(nodes) { for (const node of nodes) { yield node; if (node.c) yield* walk(node.c); } }
@@ -161,7 +251,7 @@ export const setStyle = (node, key, value) => { const s = { ...node.s }; if (val
 export const setProps = (node, patch) => ({ ...node, p: { ...node.p, ...patch } });
 
 /* ---------- Chữ ---------- */
-const MARKS = ['b', 'i', 'u', 'c', 'h'];
+const MARKS = ['b', 'i', 'u', 'k', 'c', 'g', 'h'];
 const same = (a, b) => MARKS.every((key) => (a[key] || '') === (b[key] || ''));
 export function mergeRuns(runs) {
   const out = [];
@@ -191,7 +281,7 @@ export function sliceRuns(runs, from, to) {
   return out;
 }
 export const replaceRange = (runs, from, to, added) => mergeRuns([...sliceRuns(runs, 0, from), ...added, ...sliceRuns(runs, to, Infinity)]);
-/** patch: { b: true } bật, { b: false } tắt, { c: 'red' }, { h: '' } bỏ link. */
+/** patch: { b: true } bật, { b: false } tắt, { c: 'red' }, { g: 'yellow' } tô nền, { h: '' } bỏ link. */
 export function markRange(runs, from, to, patch) {
   const marked = sliceRuns(runs, from, to).map((run) => {
     const next = { ...run, ...patch };
@@ -215,3 +305,27 @@ export function cleanHref(value) {
   return /^(\/(?![/\\])[^\s\\]*|https:\/\/[^\s"'<>\\]+|tel:\+?[\d ]{6,16}|mailto:[^\s"'<>?]+@[^\s"'<>?]+|#[a-z0-9-]{1,40})$/i.test(href) ? href : '';
 }
 export const formatSize = (n) => (n >= 1024 * 1024 ? `${(n / 1024 / 1024).toLocaleString('vi-VN', { maximumFractionDigits: 1 })} MB` : `${Math.max(1, Math.round(n / 1024))} KB`);
+
+/** Kéo vạch giữa hai cột: chia lại bề rộng theo thang 12, cột nào cũng ít nhất 1 phần. */
+export function resizeColumns(row, index, fraction, measured) {
+  const total = measured.reduce((a, b) => a + b, 0) || 1;
+  let w = measured.map((x) => Math.max(1, Math.round((x / total) * 12)));
+  while (w.reduce((a, b) => a + b, 0) > 12) { const i = w.indexOf(Math.max(...w)); w[i] -= 1; }
+  while (w.reduce((a, b) => a + b, 0) < 12) { const i = w.indexOf(Math.min(...w)); w[i] += 1; }
+  const pair = w[index] + w[index + 1];
+  const before = w.slice(0, index).reduce((a, b) => a + b, 0);
+  const left = Math.min(pair - 1, Math.max(1, Math.round(fraction * 12 - before)));
+  w = [...w];
+  w[index] = left;
+  w[index + 1] = pair - left;
+  return { ...row, c: row.c.map((child, i) => setStyle(child, 'w', String(w[i]))) };
+}
+/** Link trong trang: đoán tiêu đề, mô tả, ảnh từ bài viết hoặc trang có sẵn; link ngoài thì lấy tên miền. */
+export const KNOWN_PAGES = { '/': 'Đặt gạo Kinh Bắc', '/bang-tin': 'Bảng tin Gạo Kinh Bắc', '/bang-tin/gia-gao-hom-nay': 'Giá gạo hôm nay', '/ve-chung-toi': 'Giới thiệu & giấy tờ', '/ve-chung-toi/danh-gia': 'Khách đánh giá', '/tra-cuu-don': 'Tra cứu đơn hàng' };
+export function guessLink(href, posts = []) {
+  let path = href;
+  try { const url = new URL(href); if (/(^|\.)gaokinhbac\.com$/.test(url.hostname)) path = url.pathname; else return { title: url.hostname.replace(/^www\./, ''), desc: '', image: '' }; } catch { /* đường dẫn trong web */ }
+  const post = posts.find((x) => path === `/bang-tin/${x.slug}`);
+  if (post) return { title: post.title, desc: post.summary || '', image: post.cover_image_url || '' };
+  return { title: KNOWN_PAGES[path.replace(/\/$/, '') || '/'] || '', desc: '', image: '' };
+}

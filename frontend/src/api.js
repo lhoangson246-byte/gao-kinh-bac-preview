@@ -347,12 +347,13 @@ export const api = {
   adminNewsCreate: (post) => request('/admin/news', { method: 'POST', auth: true, body: post }),
   adminNewsUpdate: (id, post) => request(`/admin/news/${id}`, { method: 'PUT', auth: true, body: post }),
   /** Trình thiết kế Bảng tin (16/12/2026): bản nháp, đăng, các bản cũ; tệp cho khách tải. */
-  adminNewsLayout: () => request('/admin/news/layout', { auth: true }),
-  adminNewsOriginal: () => request('/admin/news/layout/original', { auth: true }),
-  adminNewsVersion: (id) => request(`/admin/news/layout/versions/${id}`, { auth: true }),
-  adminNewsDraft: (layout) => request('/admin/news/layout/draft', { method: 'PUT', auth: true, body: { layout } }),
-  adminNewsDropDraft: () => request('/admin/news/layout/draft', { method: 'DELETE', auth: true }),
-  adminNewsPublish: (layout) => request('/admin/news/layout/publish', { method: 'POST', auth: true, body: { layout } }),
+  // page: news (Bảng tin), about (Giới thiệu & giấy tờ), reviews (Khách đánh giá).
+  adminNewsLayout: (page = 'news') => request(`/admin/news/layout?page=${page}`, { auth: true }),
+  adminNewsOriginal: (page = 'news') => request(`/admin/news/layout/original?page=${page}`, { auth: true }),
+  adminNewsVersion: (id, page = 'news') => request(`/admin/news/layout/versions/${id}?page=${page}`, { auth: true }),
+  adminNewsDraft: (layout, page = 'news') => request('/admin/news/layout/draft', { method: 'PUT', auth: true, body: { page, layout } }),
+  adminNewsDropDraft: (page = 'news') => request(`/admin/news/layout/draft?page=${page}`, { method: 'DELETE', auth: true }),
+  adminNewsPublish: (layout, page = 'news') => request('/admin/news/layout/publish', { method: 'POST', auth: true, body: { page, layout } }),
   adminNewsFileUpload: async (file, onProgress = () => {}) => {
     const { id, parts, part_bytes: size } = await request('/admin/news/files', { method: 'POST', auth: true, body: { file_name: file.name, size: file.size } });
     for (let i = 0; i < parts; i += 1) {

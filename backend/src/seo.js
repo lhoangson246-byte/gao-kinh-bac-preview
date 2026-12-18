@@ -12,6 +12,7 @@ import { fileURLToPath } from 'node:url';
 import { Router } from 'express';
 import { NEWS_CATEGORIES, NEWS_CATEGORY_CODES, currentPrices, listPublished, readPublished } from './news.js';
 import { ctaOf, layoutHtml, readLayout, walk } from './news-layout.js';
+import { layoutExtras } from './layout-data.js';
 import { readStorefront } from './routes/settings.js';
 import { todayVN } from './shop-info.js';
 
@@ -170,7 +171,7 @@ async function landingPage(req, res) {
   const settings = readStorefront();
   const content = `<div class="about-page news-page nl">${subNav()}
 ${layoutHtml(layout, {
-    day: todayVN().split('-').reverse().join('/'), prices: currentPrices(), posts, card, cta: ctaHtml, categories: NEWS_CATEGORIES,
+    day: todayVN().split('-').reverse().join('/'), prices: currentPrices(), posts, card, cta: ctaHtml, categories: NEWS_CATEGORIES, ...layoutExtras(layout),
     contact: { phone: settings.contact_phone || '', zalo: settings.zalo_phone || settings.contact_phone || '', email: settings.contact_email || '' },
   })}</div>`;
   await sendPage(req, res, {

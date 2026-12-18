@@ -439,12 +439,15 @@ add('news-admin', 'POST', /^\/?$/, obj(newsPost));
 add('news-admin', 'PUT', /^\/\d+\/?$/, obj(newsPost).partial());
 add('news-admin', 'DELETE', /^\/\d+\/?$/);
 // Trang đầu bảng tin dạng cây phần tử (16/12/2026): từng phần tử được lọc trong news-layout.js.
-const layoutBody = obj({ layout: obj({ seo: obj({ title: text(300), description: text(600) }), nodes: z.array(z.unknown()).max(80) }) });
-add('news-admin', 'GET', /^\/layout\/?$/);
-add('news-admin', 'GET', /^\/layout\/original\/?$/);
-add('news-admin', 'GET', /^\/layout\/versions\/\d+\/?$/);
+// 18/12/2026: `page` chọn trang (news: Bảng tin, about: Giới thiệu & giấy tờ, reviews: Khách đánh giá); thiếu thì là Bảng tin.
+const layoutPage = z.enum(['news', 'about', 'reviews']).optional();
+const layoutQuery = obj({ page: layoutPage });
+const layoutBody = obj({ page: layoutPage, layout: obj({ seo: obj({ title: text(300), description: text(600) }), nodes: z.array(z.unknown()).max(80) }) });
+add('news-admin', 'GET', /^\/layout\/?$/, empty, layoutQuery);
+add('news-admin', 'GET', /^\/layout\/original\/?$/, empty, layoutQuery);
+add('news-admin', 'GET', /^\/layout\/versions\/\d+\/?$/, empty, layoutQuery);
 add('news-admin', 'PUT', /^\/layout\/draft\/?$/, layoutBody);
-add('news-admin', 'DELETE', /^\/layout\/draft\/?$/);
+add('news-admin', 'DELETE', /^\/layout\/draft\/?$/, empty, layoutQuery);
 add('news-admin', 'POST', /^\/layout\/publish\/?$/, layoutBody);
 add('news-admin', 'POST', /^\/files\/?$/, obj({ file_name: text(300), size: integer(1, 50 * 1024 * 1024) }));
 add('news-admin', 'POST', /^\/files\/[a-f0-9]{32}\/finish\/?$/);
