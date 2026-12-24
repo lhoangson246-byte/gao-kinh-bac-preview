@@ -216,6 +216,51 @@ try {
   const unfinished = await call('/admin/news/files', { method: 'POST', token: admin, body: { file_name: 'b.pdf', size: 100 } });
   check('Tệp gửi dở không tải được', (await call(`/news/files/${unfinished.data.id}`)).status === 404 && (await call(`/admin/news/files/${unfinished.data.id}/finish`, { method: 'POST', token: admin })).status === 400);
 
+  /* Nhân viên Bảng tin, khoá bố cục, khối đã lưu (24/12/2026) */
+  const makeStaff = async (phone, permissions) => {
+    await call('/admin/staff', { method: 'POST', token: admin, body: { full_name: `NV ${phone.slice(-2)}`, phone, password: 'nhanvien26', permissions } });
+    return (await call('/auth/login', { method: 'POST', body: { identifier: phone, password: 'nhanvien26' } })).data.token;
+  };
+  const writer = await makeStaff('0915000021', ['news.edit']);
+  const seller = await makeStaff('0915000022', ['orders.view']);
+  check('Nhân viên không có quyền Bảng tin bị chặn (403), có quyền thì vào được', (await call('/admin/news/layout', { token: seller })).status === 403 && (await call('/admin/news/layout', { token: writer })).status === 200);
+  const writerPost = await call('/admin/news', { method: 'POST', token: writer, body: { title: 'Khuyến mãi gạo Tết', summary: 'Giảm giá gạo ST25 dịp Tết.', body: 'Đặt ngay hôm nay.', category: 'gia-gao' } });
+  check('Nhân viên Bảng tin viết được bài', writerPost.status === 201, short(writerPost.data));
+  check('Nhân viên Bảng tin vẫn không vào được phần quản trị khác (403)', (await call('/admin/settings', { token: writer })).status === 403 && (await call('/admin/orders', { token: writer })).status === 403);
+  const lockedLayout = { seo: { title: 'Bảng tin Gạo Kinh Bắc', description: 'Tin gạo và ưu đãi.' }, nodes: [
+    { id: 'khoa1', t: 'section', lock: true, s: { bg: 'sand' }, c: [{ id: 'khoa2', t: 'card', c: [{ id: 'khoa3', t: 'heading', p: { level: 2 }, x: [{ s: 'Ưu đãi' }] }, { id: 'khoa4', t: 'image', p: { src: '/api/images/1' } }] }] },
+    { id: 'tudo1', t: 'section', c: [{ id: 'tudo2', t: 'text', x: [{ s: 'Phần tự do' }] }] },
+  ] };
+  check('Nhân viên không tự khoá được', (await call('/admin/news/layout/publish', { method: 'POST', token: writer, body: { layout: lockedLayout } })).status === 403);
+  check('Chủ cửa hàng khoá và đăng', (await call('/admin/news/layout/publish', { method: 'POST', token: admin, body: { layout: lockedLayout } })).status === 201);
+  const shown = (await call('/admin/news/layout', { token: writer })).data.layout;
+  check('Khoá được lưu lại', shown.nodes[0].lock === true && !shown.nodes[1].lock, short(shown.nodes[0]));
+  const clone = () => JSON.parse(JSON.stringify(shown));
+  const tryWith = async (fn) => { const next = clone(); fn(next.nodes); return (await call('/admin/news/layout/publish', { method: 'POST', token: writer, body: { layout: next } })).status; };
+  const content = await tryWith((n) => { n[0].c[0].c[0].x = [{ s: 'Ưu đãi Tết', b: true }]; n[0].c[0].c[1].p.src = '/api/images/2'; n[1].c.push({ t: 'text', x: [{ s: 'Thêm đoạn' }] }); });
+  check('Nhân viên sửa chữ, đổi ảnh trong khung khoá và thêm ở phần tự do: được', content === 201, content);
+  const blocked = [
+    await tryWith((n) => { n[0].s = { bg: 'green' }; }),
+    await tryWith((n) => { n[0].c[0].c.pop(); }),
+    await tryWith((n) => { n[0].c[0].c.push({ t: 'text', x: [{ s: 'chen vao' }] }); }),
+    await tryWith((n) => { delete n[0].lock; }),
+    await tryWith((n) => { n.shift(); }),
+    await tryWith((n) => { n[1].c.push(n[0].c[0].c.pop()); }),
+    await tryWith((n) => { n[0].c[0].s = { pad: 'l' }; }),
+  ];
+  check('Nhân viên không đổi màu, xoá, thêm, bỏ khoá, xoá khung, kéo ra ngoài, đổi kiểu bên trong khung khoá (403)', blocked.every((x) => x === 403), blocked);
+  const draftBlocked = await call('/admin/news/layout/draft', { method: 'PUT', token: writer, body: { layout: { ...clone(), nodes: clone().nodes.slice(1) } } });
+  check('Lưu nháp cũng bị chặn, có lời nhắn', draftBlocked.status === 403 && /khoá bố cục/.test(draftBlocked.data.message), short(draftBlocked.data));
+  const ownerFree = clone(); ownerFree.nodes[0].s = { bg: 'green' }; delete ownerFree.nodes[0].lock;
+  check('Chủ cửa hàng đổi và mở khoá được', (await call('/admin/news/layout/publish', { method: 'POST', token: admin, body: { layout: ownerFree } })).status === 201);
+  const saveB = await call('/admin/news/blocks', { method: 'POST', token: writer, body: { name: 'Thẻ khuyến mãi', node: { t: 'card', lock: true, c: [{ t: 'heading', p: { level: 3 }, x: [{ s: 'Giảm 10%' }] }, { t: 'button', p: { href: 'javascript:alert(1)' }, x: [{ s: 'Đặt ngay' }] }] } } });
+  const savedBlock = saveB.data.blocks?.[0];
+  check('Lưu khối: làm sạch, bỏ khoá, bỏ link lạ', saveB.status === 201 && savedBlock?.name === 'Thẻ khuyến mãi' && savedBlock.node.t === 'card' && !JSON.stringify(savedBlock.node).includes('javascript') && !JSON.stringify(savedBlock.node).includes('lock'), short(saveB.data));
+  check('Khối đã lưu có trong trình thiết kế', (await call('/admin/news/layout', { token: admin })).data.blocks?.some((b) => b.id === savedBlock?.id));
+  check('Lưu khối: thiếu tên, loại lạ bị từ chối', (await call('/admin/news/blocks', { method: 'POST', token: writer, body: { name: ' ', node: { t: 'card' } } })).status === 400 && (await call('/admin/news/blocks', { method: 'POST', token: writer, body: { name: 'x', node: { t: 'script' } } })).status === 400);
+  const other = await makeStaff('0915000023', ['news.edit']);
+  check('Nhân viên khác không xoá được khối của người khác; người lưu xoá được', (await call(`/admin/news/blocks/${savedBlock?.id}`, { method: 'DELETE', token: other })).status === 403 && (await call(`/admin/news/blocks/${savedBlock?.id}`, { method: 'DELETE', token: writer })).data.blocks?.length === 0);
+
   /* Gỡ bài */
   await call(`/admin/news/${id}`, { method: 'PUT', token: admin, body: { is_published: false } });
   check('Gỡ bài: khách không xem được nữa', (await call(`/news/${slug}`)).status === 404 && !(await page('/sitemap.xml')).html.includes(slug));

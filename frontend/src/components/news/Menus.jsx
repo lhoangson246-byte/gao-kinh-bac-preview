@@ -1,7 +1,7 @@
 import { forwardRef, useEffect, useImperativeHandle, useLayoutEffect, useRef, useState } from 'react';
 import { HrefField } from './Inspector.jsx';
 import {
-  CALLOUT_ICONS, GLYPHS, HIGHLIGHTS, IMAGE_SIZES, LABELS, STYLES_FOR, STYLE_FIELDS, TURN_INTO, isContainer, isText, kindOf, searchInsert,
+  CALLOUT_ICONS, GLYPHS, HIGHLIGHTS, IMAGE_SIZES, LABELS, STYLES_FOR, STYLE_FIELDS, TURN_INTO, isContainer, isText, kindOf, plain, searchInsert,
 } from './layout.js';
 
 /*
@@ -41,13 +41,15 @@ function useDismiss(ref, onClose, keys = true) {
 const keepFocus = (e) => { if (!e.target.closest('input,select,textarea')) e.preventDefault(); };
 
 /** Menu chèn. `query` có thì do ô chữ điều khiển (lệnh "/"), không thì menu có ô tìm riêng. */
-export const InsertMenu = forwardRef(function InsertMenu({ at, query = null, title = 'Chèn', onPick, onClose }, ref) {
+/** extra: nhóm thêm vào đầu danh sách, ví dụ [['Khối đã lưu', [[mã, tên, dấu, mô tả]]]]. */
+export const InsertMenu = forwardRef(function InsertMenu({ at, query = null, title = 'Chèn', extra = [], onPick, onClose }, ref) {
   const box = useRef(null);
   const list = useRef(null);
   const [own, setOwn] = useState('');
   const [active, setActive] = useState(0);
   const typed = query ?? own;
-  const groups = searchInsert(typed);
+  const q = plain(typed).trim();
+  const groups = [...extra.map(([group, items]) => [group, items.filter(([, name, , desc]) => !q || plain(`${name} ${desc} khoi da luu mau`).includes(q))]).filter(([, items]) => items.length), ...searchInsert(typed)];
   const flat = groups.flatMap(([, items]) => items);
   const pos = usePlace(box, at);
   useDismiss(box, onClose, query == null);
@@ -105,7 +107,8 @@ function Swatches({ label, items, value, onPick, prefix }) {
  * Menu ⋮⋮ của một phần tử. `act(việc, giá trị)`: turn, mark (chữ cả ô), style, insert-above, insert-below, add-image,
  * backdrop, drop-backdrop, change-image, parent, props, duplicate, cut, copy, paste, delete, icon.
  */
-export function BlockMenu({ at, node, marks, hasParent, canPaste, onClose, act }) {
+/** locked: khung đã khoá bố cục và người sửa không phải chủ cửa hàng → chỉ còn việc sửa chữ, ảnh. owner: hiện nút khoá / mở khoá. */
+export function BlockMenu({ at, node, marks, hasParent, canPaste, onClose, act, locked = false, owner = false, ownLock = false }) {
   const box = useRef(null);
   const pos = usePlace(box, at);
   useDismiss(box, onClose);
@@ -121,16 +124,17 @@ export function BlockMenu({ at, node, marks, hasParent, canPaste, onClose, act }
   return (
     <div ref={box} className="nb-pop nb-block" style={pos} role="menu" aria-label={`Thao tác với ${LABELS[node.t]}`} onPointerDown={keepFocus}>
       <p className="nb-pop-head"><span aria-hidden="true">{GLYPHS[node.t]}</span> {LABELS[node.t]}</p>
-      {(kind || node.t === 'text') && (
+      {locked && <p className="nb-pop-lock">🔒 Khung này đã khoá bố cục: sửa được chữ, ảnh, link; không dời, xoá hay đổi kiểu.</p>}
+      {!locked && (kind || node.t === 'text') && (
         <div className="nb-pop-turn" role="group" aria-label="Chuyển thành">
           {TURN_INTO.map(([code, name, sign]) => <button key={code} type="button" title={name} aria-label={`Chuyển thành ${name}`} aria-pressed={kind === code} onClick={() => run('turn', code)}>{sign}</button>)}
         </div>
       )}
       {text && <Swatches label="Màu chữ" items={SWATCH_TEXT} value={marks.c} prefix="sw-" onPick={(code) => act('mark', { c: code })} />}
       {text && node.t !== 'tag' && <Swatches label="Tô nền" items={HIGHLIGHTS} value={marks.g} prefix="hl-" onPick={(code) => act('mark', { g: code })} />}
-      {!text && styles.includes('color') && <Swatches label="Màu chữ" items={SWATCH_TEXT} value={node.s?.color} prefix="sw-" onPick={(code) => act('style', ['color', code])} />}
-      {styles.includes('bg') && <Swatches label="Màu nền" items={SWATCH_BG} value={node.s?.bg} prefix="sw-" onPick={(code) => act('style', ['bg', code])} />}
-      {styles.includes('align') && (
+      {!locked && !text && styles.includes('color') && <Swatches label="Màu chữ" items={SWATCH_TEXT} value={node.s?.color} prefix="sw-" onPick={(code) => act('style', ['color', code])} />}
+      {!locked && styles.includes('bg') && <Swatches label="Màu nền" items={SWATCH_BG} value={node.s?.bg} prefix="sw-" onPick={(code) => act('style', ['bg', code])} />}
+      {!locked && styles.includes('align') && (
         <div className="nb-pop-turn" role="group" aria-label="Căn lề">
           {[['l', 'Căn trái', '⇤'], ['c', 'Căn giữa', '↔'], ['r', 'Căn phải', '⇥']].map(([code, name, sign]) => <button key={code} type="button" title={name} aria-label={name} aria-pressed={node.s?.align === code} onClick={() => act('style', ['align', node.s?.align === code ? '' : code])}>{sign}</button>)}
         </div>
@@ -146,26 +150,28 @@ export function BlockMenu({ at, node, marks, hasParent, canPaste, onClose, act }
             <button type="button" aria-pressed={node.p?.view !== 'card'} onClick={() => act('props', { view: '' })}>Chèn</button>
             <button type="button" aria-pressed={node.p?.view === 'card'} onClick={() => act('props', { view: 'card' })}>Dạng thẻ</button>
           </div>
-          <div className="nb-pop-turn wide" role="group" aria-label="Cỡ ảnh">
+          {!locked && <div className="nb-pop-turn wide" role="group" aria-label="Cỡ ảnh">
             {IMAGE_SIZES.map((size) => <button key={size} type="button" aria-pressed={node.s?.iw === String(size)} onClick={() => act('style', ['iw', String(size)])}>{size === 100 ? 'Đầy' : `${size}%`}</button>)}
-          </div>
+          </div>}
           <Item name="change-image" sign="🔄">{node.p?.src ? 'Đổi ảnh khác' : 'Chọn ảnh từ máy'}</Item>
         </>
       )}
       <hr />
-      {isContainer(node) && node.t !== 'row' && <Item name="add-image" sign="🖼">Thêm ảnh vào {LABELS[node.t].toLowerCase()}</Item>}
+      {owner && <Item name="lock" sign={ownLock ? '🔓' : '🔒'}>{ownLock ? 'Mở khoá bố cục' : 'Khoá bố cục (nhân viên chỉ sửa chữ, ảnh)'}</Item>}
+      {!locked && <Item name="save-block" sign="💾">Lưu thành khối để dùng lại…</Item>}
+      {!locked && isContainer(node) && node.t !== 'row' && <Item name="add-image" sign="🖼">Thêm ảnh vào {LABELS[node.t].toLowerCase()}</Item>}
       {(node.t === 'section' || node.t === 'card') && <Item name="backdrop" sign="🌄">{node.p?.bg_image ? 'Đổi ảnh nền' : 'Đặt ảnh nền'}</Item>}
       {node.p?.bg_image && <Item name="drop-backdrop" sign="✕">Bỏ ảnh nền</Item>}
-      <Item name="insert-above" sign="↥" stay>Chèn phía trên…</Item>
-      <Item name="insert-below" sign="↧" stay>Chèn phía dưới…</Item>
+      {!locked && <Item name="insert-above" sign="↥" stay>Chèn phía trên…</Item>}
+      {!locked && <Item name="insert-below" sign="↧" stay>Chèn phía dưới…</Item>}
       {hasParent && <Item name="parent" sign="⤴" keys="Esc">Chọn khung bên ngoài</Item>}
       <Item name="props" sign="🎨">Thuộc tính khác…</Item>
       <hr />
-      <Item name="duplicate" sign="⧉" keys="Ctrl+D">Nhân đôi</Item>
-      <Item name="cut" sign="✂" keys="Ctrl+X">Cắt</Item>
+      {!locked && <Item name="duplicate" sign="⧉" keys="Ctrl+D">Nhân đôi</Item>}
+      {!locked && <Item name="cut" sign="✂" keys="Ctrl+X">Cắt</Item>}
       <Item name="copy" sign="⎘" keys="Ctrl+C">Sao chép</Item>
-      {canPaste && <Item name="paste" sign="📋" keys="Ctrl+V">Dán bên dưới</Item>}
-      <Item name="delete" sign="🗑" danger keys="Delete">Xoá</Item>
+      {!locked && canPaste && <Item name="paste" sign="📋" keys="Ctrl+V">Dán bên dưới</Item>}
+      {!locked && <Item name="delete" sign="🗑" danger keys="Delete">Xoá</Item>}
     </div>
   );
 }

@@ -133,7 +133,7 @@ function Editor({ start, onClose, onSaved }) {
       {message && <p className="alert success" role="status">{message}</p>}
       <div className="doc-fields">
         {isTemplate ? (
-          <label>Tên biểu mẫu<input className="input" value={name} maxLength={120} onChange={(e) => touch(setName)(e.target.value)} /></label>
+          <label className="doc-name">Tên biểu mẫu<input className="input" value={name} maxLength={120} onChange={(e) => touch(setName)(e.target.value)} /></label>
         ) : (
           <>
             <label>{layout === 'slip' ? 'Số phiếu' : 'Số văn bản'}<input className="input" value={number} maxLength={60} placeholder={start.numberHint} onChange={(e) => touch(setNumber)(e.target.value)} /></label>

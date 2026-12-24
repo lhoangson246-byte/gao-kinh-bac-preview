@@ -154,7 +154,7 @@ export function normalizeLayout(raw, page = 'news') {
     for (const [key, allowed] of Object.entries(STYLE)) if (allowed.includes(node.s?.[key])) s[key] = node.s[key];
     const p = PROPS[node.t]?.(node.p && typeof node.p === 'object' ? node.p : {}) || {};
     return {
-      id, t: node.t,
+      id, t: node.t, ...(node.lock === true ? { lock: true } : {}),
       ...(Object.keys(s).length ? { s } : {}), ...(Object.keys(p).length ? { p } : {}),
       ...(node.t in HAS_TEXT ? { x: readRuns(node.x, HAS_TEXT[node.t]) } : {}),
       ...(CONTAINERS.includes(node.t) ? { c: (Array.isArray(node.c) ? node.c : []).map((child) => read(child, depth + 1)) } : {}),
@@ -165,6 +165,75 @@ export function normalizeLayout(raw, page = 'news') {
   const layout = { seo: { title: line(raw.seo?.title, 120) || seo.title, description: line(raw.seo?.description, 300) || seo.description }, nodes };
   if (JSON.stringify(layout).length > LAYOUT_LIMITS.bytes) throw new HttpError(400, 'Nội dung trang quá dài. Bớt chữ hoặc chuyển sang bài viết riêng.');
   return layout;
+}
+
+/**
+ * Khoá bố cục (24/12/2026, giống quyền từng khối của Puck): khung có `lock` và mọi thứ bên trong không dời, không xoá,
+ * không đổi kiểu, không thêm bớt phần tử con; chữ, ảnh, link (x, p) vẫn sửa được. Chỉ chủ cửa hàng đặt / bỏ khoá.
+ * Trả câu báo lỗi, hoặc '' khi `after` giữ đúng các khung đã khoá trong `before`.
+ */
+export function lockProblem(before, after) {
+  const index = (nodes) => {
+    const map = new Map();
+    const visit = (list, parent, locked) => list.forEach((node) => {
+      const lock = locked || node.lock === true;
+      map.set(node.id, { node, parent, lock });
+      if (node.c) visit(node.c, node.id, lock);
+    });
+    visit(nodes || [], null, false);
+    return map;
+  };
+  const old = index(before?.nodes);
+  const now = index(after?.nodes);
+  const ids = (node) => JSON.stringify((node.c || []).map((child) => child.id));
+  const name = (node) => (TYPE_NAMES[node.t] || 'Khung').toLowerCase();
+  for (const [id, was] of old) {
+    if (!was.lock) continue;
+    const is = now.get(id);
+    if (!is) return `Không xoá được ${name(was.node)} đã khoá bố cục. Nhờ chủ cửa hàng mở khoá nếu cần.`;
+    if (is.parent !== was.parent || is.node.t !== was.node.t || !!is.node.lock !== !!was.node.lock
+      || JSON.stringify(is.node.s || {}) !== JSON.stringify(was.node.s || {}) || ids(is.node) !== ids(was.node)) {
+      return `Phần ${name(was.node)} đã khoá bố cục: chỉ sửa được chữ, ảnh và link bên trong. Nhờ chủ cửa hàng mở khoá nếu cần đổi khung.`;
+    }
+  }
+  for (const [id, is] of now) if (is.node.lock && !old.get(id)?.node.lock) return 'Chỉ chủ cửa hàng khoá được bố cục.';
+  return '';
+}
+const TYPE_NAMES = { section: 'Khối ngang', row: 'Hàng', column: 'Cột', card: 'Thẻ', callout: 'Khung ghi chú', cta: 'Khung mời chat' };
+
+/* ---------- Khối đã lưu (thư viện khối để chèn lại) ---------- */
+export const BLOCK_LIMITS = { count: 100, bytes: 60_000 };
+/** Làm sạch một khối như trong trang thật: khối ngang đứng ngoài cùng, phần tử khác đặt tạm trong một khối ngang. */
+export function normalizeBlock(raw) {
+  if (!raw || typeof raw !== 'object') throw new HttpError(400, 'Khối không hợp lệ.');
+  const top = TOP.includes(raw.t);
+  const { lock, ...node } = raw;
+  const layout = normalizeLayout({ nodes: [top ? node : { t: 'section', c: [node] }] });
+  const out = top ? layout.nodes[0] : layout.nodes[0].c[0];
+  if (!out || JSON.stringify(out).length > BLOCK_LIMITS.bytes) throw new HttpError(400, 'Khối quá lớn để lưu (bớt chữ hoặc chia nhỏ ra).');
+  for (const item of walk([out])) delete item.lock;   // khối chèn lại không mang khoá theo
+  return out;
+}
+const blockRow = (r) => { try { return { id: r.id, name: r.name, user_name: r.user_name, created_at: r.created_at, node: normalizeBlock(JSON.parse(r.data)) }; } catch { return null; } };
+export const listBlocks = () => db.prepare('SELECT id, name, data, user_name, created_at FROM news_blocks ORDER BY id DESC LIMIT ?').all(BLOCK_LIMITS.count).map(blockRow).filter(Boolean);
+export function saveBlock(name, raw, user) {
+  const node = normalizeBlock(raw);
+  const title = line(name, 80);
+  if (!title) throw new HttpError(400, 'Đặt tên cho khối để tìm lại.');
+  return db.transaction(() => {
+    if (db.prepare('SELECT COUNT(*) AS n FROM news_blocks').get().n >= BLOCK_LIMITS.count) throw new HttpError(400, `Đã lưu đủ ${BLOCK_LIMITS.count} khối. Xoá bớt khối cũ rồi lưu lại.`);
+    return Number(db.prepare('INSERT INTO news_blocks (name, data, user_id, user_name) VALUES (?, ?, ?, ?)').run(title, JSON.stringify(node), user.id, user.full_name).lastInsertRowid);
+  })();
+}
+/** Xoá khối: chủ cửa hàng xoá được mọi khối, nhân viên chỉ xoá khối mình lưu. */
+export function deleteBlock(id, user) {
+  return db.transaction(() => {
+    const found = db.prepare('SELECT id, name, user_id FROM news_blocks WHERE id = ?').get(id);
+    if (!found) throw new HttpError(404, 'Không tìm thấy khối này.');
+    if (user.role !== 'admin' && found.user_id !== user.id) throw new HttpError(403, 'Chỉ người lưu khối hoặc chủ cửa hàng mới xoá được.');
+    db.prepare('DELETE FROM news_blocks WHERE id = ?').run(id);
+    return found.name;
+  })();
 }
 
 /** Duyệt mọi phần tử trong cây. */
@@ -262,13 +331,25 @@ export function editorState(page = 'news') {
   };
 }
 const insert = (page, kind, layout, user) => Number(db.prepare('INSERT INTO news_layouts (page, kind, data, user_id, user_name) VALUES (?, ?, ?, ?, ?)').run(page, kind, JSON.stringify(layout), user.id, user.full_name).lastInsertRowid);
+/** Nhân viên (không phải chủ cửa hàng) phải giữ nguyên các khung đã khoá của bản đang sửa (nháp, hoặc bản trên web). */
+function guardLocks(page, layout, user, publish) {
+  if (user.role === 'admin') return;
+  const bases = [row(page, 'draft'), publish || !row(page, 'draft') ? row(page, 'live') : null].filter(Boolean).map((r) => parse(r.data, page)).filter(Boolean);
+  if (!bases.length) bases.push(startLayout(page));
+  for (const base of bases) {
+    const problem = lockProblem(base, layout);
+    if (problem) throw new HttpError(403, problem);
+  }
+}
 export function saveDraft(page, input, user) {
   const layout = normalizeLayout(input, page);
+  guardLocks(page, layout, user, false);
   db.transaction(() => { db.prepare("DELETE FROM news_layouts WHERE page = ? AND kind = 'draft'").run(page); insert(page, 'draft', layout, user); })();
 }
 export const dropDraft = (page) => db.transaction(() => db.prepare("DELETE FROM news_layouts WHERE page = ? AND kind = 'draft'").run(page))();
 export function publishLayout(page, input, user) {
   const layout = normalizeLayout(input, page);
+  guardLocks(page, layout, user, true);
   return db.transaction(() => {
     const id = insert(page, 'live', layout, user);
     db.prepare("DELETE FROM news_layouts WHERE page = ? AND kind = 'draft'").run(page);

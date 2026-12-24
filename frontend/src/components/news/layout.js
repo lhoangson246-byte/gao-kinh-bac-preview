@@ -246,6 +246,34 @@ export const insertBeside = (nodes, node, id, side) => update(nodes, id, (target
 });
 /** Bản sao có mã mới cho mọi phần tử. */
 export const clone = (node) => ({ ...structuredClone(node), id: newId(), ...(node.c ? { c: node.c.map(clone) } : {}) });
+/** Khung đang khoá bố cục: chính nó hoặc một khung bên ngoài có `lock` (cùng luật với backend/src/news-layout.js). */
+export const lockedAt = (found) => !!found && [...found.path, found.node].some((n) => n.lock);
+/** Bản sao của backend lockProblem: '' nếu `after` giữ đúng các khung đã khoá trong `before`. */
+export function lockProblem(before, after) {
+  const index = (nodes) => {
+    const map = new Map();
+    const visit = (list, parent, locked) => list.forEach((node) => { const lock = locked || node.lock === true; map.set(node.id, { node, parent, lock }); if (node.c) visit(node.c, node.id, lock); });
+    visit(nodes || [], null, false);
+    return map;
+  };
+  const old = index(before?.nodes);
+  const now = index(after?.nodes);
+  const ids = (node) => JSON.stringify((node.c || []).map((child) => child.id));
+  for (const [id, was] of old) {
+    if (!was.lock) continue;
+    const is = now.get(id);
+    if (!is) return 'Phần này đã khoá bố cục nên không xoá được. Nhờ chủ cửa hàng mở khoá nếu cần.';
+    if (is.parent !== was.parent || is.node.t !== was.node.t || !!is.node.lock !== !!was.node.lock
+      || JSON.stringify(is.node.s || {}) !== JSON.stringify(was.node.s || {}) || ids(is.node) !== ids(was.node)) {
+      return 'Phần này đã khoá bố cục: chỉ sửa được chữ, ảnh và link bên trong. Nhờ chủ cửa hàng mở khoá nếu cần đổi khung.';
+    }
+  }
+  for (const [id, is] of now) if (is.node.lock && !old.get(id)?.node.lock) return 'Chỉ chủ cửa hàng khoá được bố cục.';
+  return '';
+}
+const stripLocks = (node) => { const { lock, ...rest } = node; return rest.c ? { ...rest, c: rest.c.map(stripLocks) } : rest; };
+/** Khối đã lưu → bản sao mới để chèn (mã mới, không mang khoá). */
+export const fromSaved = (node) => clone(stripLocks(node));
 export const depthOf = (node) => 1 + Math.max(0, ...(node.c || []).map(depthOf));
 export const setStyle = (node, key, value) => { const s = { ...node.s }; if (value) s[key] = value; else delete s[key]; return { ...node, s }; };
 export const setProps = (node, patch) => ({ ...node, p: { ...node.p, ...patch } });

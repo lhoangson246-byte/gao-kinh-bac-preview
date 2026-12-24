@@ -2187,6 +2187,16 @@ Bảng chấm công mở lúc 16h00 thay cho 17h00, vẫn đóng lúc 24h00 cùn
 - API: các route `/api/admin/news/layout*` nhận thêm `page` (query khi GET/DELETE, body khi lưu/đăng), thiếu thì là `news`. `/api/about` và `/api/about/reviews` trả thêm `layout`. Schema `2026-12-18-v1`.
 - Kiểm thử: `test/news.mjs` (72 mục, có phần trang Về chúng tôi, giá trị lạ bị bỏ, link `javascript:` bị chặn), `test/about-track.mjs`.
 
+## Nhân viên Bảng tin, khoá bố cục, khối đã lưu; công thức từ Word (24/12/2026)
+
+- Làm theo gợi ý tham khảo Puck / Editor.js / GrapesJS, nhưng **không thêm thư viện**: trình thiết kế đã có kéo thả, cột, màu, khoảng cách và lưu JSON. Thêm ba phần còn thiếu dưới đây.
+- **Quyền mới `news.edit`** ("Bảng tin"): nhân viên Marketing / bán hàng viết, đăng bài và sửa trang Bảng tin, Giới thiệu, Đánh giá. Chủ cửa hàng tick ở Quản trị → Nhân viên. Nhân viên chỉ có quyền này thì Quản trị chỉ hiện tab Bảng tin. Tải ảnh (`POST /api/admin/images`) nay nhận `products.manage` **hoặc** `news.edit`. `adminNews` gắn trước `/api/admin` trong `server.js`, vì bảng quyền của `/api/admin` chỉ cho chủ cửa hàng.
+- **Khoá bố cục** (giống quyền từng khối của Puck): chủ cửa hàng bấm 🔓 trên thanh công cụ hoặc trong menu ⋮⋮. Khung khoá và mọi thứ bên trong, nhân viên chỉ sửa được chữ, ảnh, link (`x`, `p`); không dời, xoá, đổi kiểu (`s`), thêm bớt phần tử con, không bỏ khoá. Chỉ chủ cửa hàng đặt khoá. Máy chủ kiểm tra lại khi lưu nháp và khi đăng (`lockProblem` trong `news-layout.js`; bản giống hệt trong `components/news/layout.js` để báo ngay trên màn hình). Thuộc tính `lock: true` nằm trên phần tử, khách không thấy gì khác.
+- **Khối đã lưu** (thư viện khối): menu ⋮⋮ → "Lưu thành khối để dùng lại…". Khối hiện ở bảng Thành phần → Khối đã lưu và trong menu "/" và "＋" (gõ tìm không dấu). Bảng mới `news_blocks`, tối đa 100 khối, mỗi khối 60 KB, làm sạch như trang thật, bỏ khoá. Nhân viên chỉ xoá khối mình lưu; chủ cửa hàng xoá được hết. API `GET/POST /api/admin/news/blocks`, `DELETE /api/admin/news/blocks/:id`, có ghi nhật ký.
+- **Giấy tờ**: khi lấy tệp Word thành biểu mẫu, công thức Word trong ô bảng (`{ =D2*E2 }`) thành công thức web, nên đổi số lượng / đơn giá thì thành tiền tự tính lại. Công thức kiểu LEFT / ABOVE giữ kết quả Word đã tính. Dòng trống giữa bảng (chỗ ký) được giữ, tối đa 4 dòng liền nhau. Ô tên biểu mẫu rộng hơn.
+- Bộ giấy tờ của đối tác lớn (giấy đề nghị thanh toán, biên bản nghiệm thu, phụ lục hợp đồng) có tên người và số tài khoản nên **không** nằm trong kho mã: chủ cửa hàng tự tải tệp Word lên ở Quản trị → Giấy tờ.
+- Schema `2026-12-24-v1`. Kiểm thử: `test/news.mjs` (86 mục, có phần nhân viên, khoá, khối đã lưu).
+
 ## Tự kiểm tra an toàn
 
 Có hai nhóm việc: nhóm máy kiểm tra hộ được, và nhóm chỉ chủ cửa hàng kiểm tra được.

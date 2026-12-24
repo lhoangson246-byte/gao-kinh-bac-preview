@@ -276,7 +276,7 @@ function Reviews({ node, root }) {
 function El({ node }) {
   const { edit, sel } = useContext(Ctx);
   const { t, p = {} } = node;
-  const root = { className: classOf(node), ...(edit ? { 'data-el': node.id, 'data-t': t, 'data-sel': sel === node.id ? '' : undefined } : {}) };
+  const root = { className: classOf(node), ...(edit ? { 'data-el': node.id, 'data-t': t, 'data-sel': sel === node.id ? '' : undefined, 'data-lock': node.lock ? '' : undefined } : {}) };
   const kids = () => node.c.map((child) => <El key={child.id} node={child} />);
   const empty = edit && node.c && !node.c.length ? { 'data-hint': `${LABELS[t]}: thả phần tử vào đây` } : {};
   switch (t) {

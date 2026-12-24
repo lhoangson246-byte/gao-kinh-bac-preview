@@ -154,7 +154,7 @@ export default function App() {
           />
           <Route
             path="/quan-tri/bang-tin/:page?"
-            element={<ProtectedRoute adminOnly><NewsBuilder /></ProtectedRoute>}
+            element={<ProtectedRoute permission="news.edit"><NewsBuilder /></ProtectedRoute>}
           />
           <Route path="*" element={<NotFound />} />
         </Routes>

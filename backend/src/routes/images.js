@@ -29,13 +29,13 @@ export function sniffImage(buf) {
 }
 
 /**
- * POST /api/admin/images — cửa hàng tải ảnh sản phẩm lên.
+ * POST /api/admin/images — cửa hàng tải ảnh sản phẩm lên; nhân viên Bảng tin tải ảnh cho bài và trang (24/12/2026).
  * Thân yêu cầu là chính nội dung tệp ảnh (không phải JSON).
  */
 router.post(
   '/admin/images',
   requireAuth,
-  requirePermission('products.manage'),
+  requirePermission('products.manage', 'news.edit'),
   express.raw({ type: ACCEPTED, limit: MAX_IMAGE_BYTES }),
   (req, res, next) => {
     try {

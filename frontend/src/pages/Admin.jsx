@@ -84,7 +84,7 @@ const NEXT_STEP = {
 /** Các mục của trang quản trị và quyền cần có. null = chỉ chủ cửa hàng. */
 const TAB_ACCESS = {
   orders: 'orders.view', products: 'products.manage', customers: 'customers.manage', revenue: 'revenue.view',
-  wholesale: 'wholesale.manage', activity: null, codes: null, about: null, news: null, staff: null, update: null,
+  wholesale: 'wholesale.manage', activity: null, codes: null, about: null, news: 'news.edit', staff: null, update: null,
 };
 
 export default function Admin() {

@@ -354,6 +354,8 @@ export const api = {
   adminNewsDraft: (layout, page = 'news') => request('/admin/news/layout/draft', { method: 'PUT', auth: true, body: { page, layout } }),
   adminNewsDropDraft: (page = 'news') => request(`/admin/news/layout/draft?page=${page}`, { method: 'DELETE', auth: true }),
   adminNewsPublish: (layout, page = 'news') => request('/admin/news/layout/publish', { method: 'POST', auth: true, body: { page, layout } }),
+  adminNewsBlockSave: (name, node) => request('/admin/news/blocks', { method: 'POST', auth: true, body: { name, node } }),
+  adminNewsBlockDelete: (id) => request(`/admin/news/blocks/${id}`, { method: 'DELETE', auth: true }),
   adminNewsFileUpload: async (file, onProgress = () => {}) => {
     const { id, parts, part_bytes: size } = await request('/admin/news/files', { method: 'POST', auth: true, body: { file_name: file.name, size: file.size } });
     for (let i = 0; i < parts; i += 1) {

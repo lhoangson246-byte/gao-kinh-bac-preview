@@ -1768,6 +1768,17 @@ if (!db.prepare('SELECT 1 FROM app_migrations WHERE name = ?').get(deleteTestOrd
     db.exec("ALTER TABLE news_layouts ADD COLUMN page TEXT NOT NULL DEFAULT 'news'");
   }
   db.exec('CREATE INDEX IF NOT EXISTS idx_news_layouts_page ON news_layouts (page, kind, id)');
+  // 24/12/2026: khối đã lưu để chèn lại (thư viện khối của trình thiết kế Bảng tin).
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS news_blocks (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      name TEXT NOT NULL,
+      data TEXT NOT NULL,
+      user_id INTEGER,
+      user_name TEXT,
+      created_at TEXT NOT NULL DEFAULT (datetime('now'))
+    );
+  `);
 
   db.prepare('INSERT OR IGNORE INTO app_migrations (name) VALUES (?)').run(SCHEMA_VERSION);
 }

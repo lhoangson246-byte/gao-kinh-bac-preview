@@ -53,9 +53,14 @@ function makeCell(runs, align, columnAlign) {
  * cells: [[{ runs, a }]] → khối bảng. Dòng đầu toàn chữ đậm (hoặc đánh dấu là tiêu đề) thì thành dòng tiêu đề.
  * Trả null khi bảng trống.
  */
-function makeTable(cells, { widths = [], width = 100, header = null, borderless = false, sizePt = 0 }, notes) {
+function makeTable(cells, { widths = [], width = 100, header = null, borderless = false, sizePt = 0, keepBlank = false }, notes) {
   const cols = Math.min(MAX_COLS, Math.max(0, ...cells.map((row) => row.length)));
-  const rows = cells.filter((row) => row.some((cell) => runsText(cell.runs).trim()));
+  const filledRow = (row) => row.some((cell) => runsText(cell.runs).trim());
+  // Word: dòng trống ở giữa bảng là chỗ để ký / để điền, giữ lại (tối đa 4 dòng liền nhau); dòng trống ở đầu, cuối thì bỏ.
+  let blanks = 0;
+  const first = cells.findIndex(filledRow);
+  const last = cells.findLastIndex(filledRow);
+  const rows = keepBlank ? cells.slice(first, last + 1).filter((row) => { blanks = filledRow(row) ? 0 : blanks + 1; return blanks <= 4; }) : cells.filter(filledRow);
   if (!cols || !rows.length) return null;
   if (cells.some((row) => row.length > MAX_COLS)) notes.add(`Bảng có hơn ${MAX_COLS} cột: chỉ lấy ${MAX_COLS} cột đầu.`);
   if (rows.length > MAX_ROWS) notes.add(`Bảng có hơn ${MAX_ROWS} dòng: chỉ lấy ${MAX_ROWS} dòng đầu.`);
@@ -206,6 +211,16 @@ function numberer(doc) {
   };
 }
 
+/**
+ * Công thức Word trong ô bảng ('=D2*E2 \# "#,##0"') → công thức web '=D2*E2'. Bỏ phần định dạng số sau dấu \.
+ * LEFT / ABOVE… (tính theo hướng) không đổi được thì trả '' để giữ kết quả Word đã tính.
+ */
+export function wordFormula(instr) {
+  const text = String(instr || '').replace(/\\[#@*!].*$/s, '').trim();
+  if (!/^=\s*\S/.test(text) || text.length > 300 || /\b(LEFT|RIGHT|ABOVE|BELOW)\b/i.test(text)) return '';
+  return text.replace(/\s+/g, '');
+}
+
 async function readDocx(zip) {
   const notes = new Set();
   const doc = await zip.xml('word/document.xml');
@@ -225,8 +240,8 @@ async function readDocx(zip) {
   };
   const label = numberer(numberingXml);
 
-  /** Một đoạn Word → danh sách khối (ngắt trang nằm giữa đoạn thì tách đôi). */
-  const paragraph = (p) => {
+  /** Một đoạn Word → danh sách khối (ngắt trang nằm giữa đoạn thì tách đôi). inCell: đoạn nằm trong ô bảng (công thức Word thành công thức web). */
+  const paragraph = (p, inCell = false) => {
     const pPr = kid(p, 'pPr');
     const style = styleOf(attr(kid(pPr, 'pStyle'), 'val') || defaultStyle);
     const props = { ...style.p, ...paragraphProps(pPr) };
@@ -242,12 +257,28 @@ async function readDocx(zip) {
     const add = (s, mark) => { if (s) { runs.push({ s: mark.caps ? s.toUpperCase() : s, ...marksOf(mark) }); sizes.push([mark.pt, s.trim().length]); } };
     const base = { ...docDefaults, ...style.r };
     if (props.num && props.num !== '0') add(label(props.num, props.level || 0), base);
+    // Trường Word (Chèn → Công thức trong bảng): { =D2*E2 }. Trong ô bảng thì lấy công thức, bỏ kết quả lưu sẵn.
+    const field = { depth: 0, instr: '', skip: false };
     const walk = (el) => {
       for (const node of el.children) {
-        if (node.localName === 'r') {
+        if (node.localName === 'fldSimple' && inCell) {
+          const formula = wordFormula(attr(node, 'instr'));
+          if (formula) { add(formula, { ...base, ...runProps(kid(kid(node, 'r'), 'rPr')) }); continue; }
+          walk(node);
+        } else if (node.localName === 'r') {
           const rPr = kid(node, 'rPr');
           const mark = { ...base, ...styleOf(attr(kid(rPr, 'rStyle'), 'val')).r, ...runProps(rPr) };
           if (mark.vanish) continue;
+          const fieldChar = attr(kid(node, 'fldChar'), 'fldCharType');
+          if (fieldChar === 'begin') { field.depth += 1; if (field.depth === 1) { field.instr = ''; field.skip = false; } continue; }
+          if (fieldChar === 'separate' && field.depth === 1) {
+            const formula = inCell && wordFormula(field.instr);
+            if (formula) { add(formula, mark); field.skip = true; }
+            continue;
+          }
+          if (fieldChar === 'end') { field.depth = Math.max(0, field.depth - 1); if (!field.depth) field.skip = false; continue; }
+          if (field.depth === 1 && kid(node, 'instrText')) { field.instr += kid(node, 'instrText').textContent; continue; }
+          if (field.skip) continue;
           for (const part of node.children) {
             if (part.localName === 't') add(part.textContent.replace(/ /g, ' '), mark);
             else if (part.localName === 'tab' || part.localName === 'ptab') add('\t', mark);
@@ -280,14 +311,14 @@ async function readDocx(zip) {
         if (hasBorder(kid(tcPr, 'tcBorders'))) border = true;
         const merged = kid(tcPr, 'vMerge');
         // Bảng lồng trong ô: lấy phần chữ.
-        const parts = merged && attr(merged, 'val') !== 'restart' ? [] : [...tc.getElementsByTagName('w:p')].flatMap(paragraph).filter((block) => block.k === 'text' && block.runs.length);
+        const parts = merged && attr(merged, 'val') !== 'restart' ? [] : [...tc.getElementsByTagName('w:p')].flatMap((p) => paragraph(p, true)).filter((block) => block.k === 'text' && block.runs.length);
         for (const part of parts) sizes.push([part.fs, runsText(part.runs).length]);
         const runs = parts.flatMap((part, i) => (i ? [{ s: '\n' }, ...part.runs] : part.runs));
         const span = Math.min(MAX_COLS, Number(attr(kid(tcPr, 'gridSpan'), 'val')) || 1);
         return [{ runs, a: parts[0]?.a === 'j' ? 'l' : parts[0]?.a || '' }, ...Array.from({ length: span - 1 }, () => ({ runs: [], a: '' }))];
       });
     });
-    return makeTable(cells, { widths, width: (widths.reduce((x, y) => x + y, 0) / pageWidth) * 100 || 100, header, borderless: !border, sizePt: mainSize(sizes) }, notes);
+    return makeTable(cells, { widths, width: (widths.reduce((x, y) => x + y, 0) / pageWidth) * 100 || 100, header, borderless: !border, sizePt: mainSize(sizes), keepBlank: true }, notes);
   };
 
   const blocks = [];

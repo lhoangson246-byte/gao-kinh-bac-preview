@@ -156,12 +156,13 @@ app.use('/api/admin/customer-profiles', customerProfileRoutes);
 app.use('/api/attendance', attendanceRoutes);
 app.use('/api/admin/support', staffSupport);
 app.use('/api/admin/documents', documentRoutes);
+// Bảng tin đứng trước /api/admin: nhân viên có quyền 'news.edit' vào được (bảng quyền của /api/admin chỉ cho chủ cửa hàng).
+app.use('/api/admin/news', adminNews);
 app.use('/api/admin', adminRoutes);
 app.use('/api/push', pushRoutes);
 app.use('/api/retail', retailRoutes);
 app.use('/api/chat', chatRoutes);
 app.use('/api/news', publicNews);
-app.use('/api/admin/news', adminNews);
 app.use('/api/support', publicSupport);
 // Bảng tin dựng sẵn cho máy tìm kiếm + sitemap.xml / robots.txt (vercel.json chuyển các đường dẫn này về hàm API).
 app.use(['/bang-tin', '/sitemap.xml', '/robots.txt'], rateLimit({ ...limiterOptions, windowMs: 15 * 60 * 1000, limit: 300 }));

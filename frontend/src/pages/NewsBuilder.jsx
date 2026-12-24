@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Link, Navigate, useNavigate, useParams } from 'react-router-dom';
 import { api, formatDateTime } from '../api';
+import { useAuth } from '../context/AuthContext.jsx';
 import { shrink } from '../image-shrink.js';
 import { ListSkeleton } from '../components/Skeleton.jsx';
 import LayoutView, { GLYPHS, LABELS } from '../components/news/Elements.jsx';
@@ -8,13 +9,15 @@ import Inspector, { HrefField } from '../components/news/Inspector.jsx';
 import { BlockMenu, FloatBar, InsertMenu, LinkChooser } from '../components/news/Menus.jsx';
 import {
   HIGHLIGHTS, IMAGE_SIZES, MAKE, MAX_COLUMNS, PALETTE, STYLE_FIELDS, TOP_TYPES, cleanHref, clone, depthOf, guessLink, insert, insertBeside, isContainer, isText,
-  locate, markRange, marksOf, remove, replaceRange, resizeColumns, runsText, setProps, setStyle, turnInto, update, walk,
+  fromSaved, locate, lockProblem, lockedAt, markRange, marksOf, remove, replaceRange, resizeColumns, runsText, setProps, setStyle, turnInto, update, walk,
 } from '../components/news/layout.js';
 import { Card } from './News.jsx';
 import '../styles/news-builder.css';
 
 /*
- * /quan-tri/bang-tin[/gioi-thieu|/danh-gia] — thiết kế Bảng tin và hai trang "Về chúng tôi" bằng kéo thả, chỉ chủ cửa hàng.
+ * /quan-tri/bang-tin[/gioi-thieu|/danh-gia] — thiết kế Bảng tin và hai trang "Về chúng tôi" bằng kéo thả: chủ cửa hàng, và nhân viên
+ * có quyền 'news.edit' (24/12/2026). Khung chủ cửa hàng "Khoá bố cục" thì nhân viên chỉ sửa chữ, ảnh, link bên trong (giống Puck);
+ * máy chủ kiểm tra lại. "Lưu thành khối" để chèn lại khối đã làm (thư viện khối như GrapesJS / Puck).
  *  - Thiết kế: rê chuột lên phần tử thì bên trái hiện "+" (chèn bên dưới) và ⋮⋮ (kéo để dời chỗ, bấm để mở menu), như Lark.
  *    Gõ "/" ở đầu dòng để chèn, gõ "# ", "- ", "1. ", "> " để đổi loại chữ. Bôi đen chữ thì hiện thanh định dạng nổi.
  *    Thả phần tử sát mép trái / phải phần tử khác thì thành cột; kéo vạch giữa hai cột để đổi bề rộng; kéo góc ảnh để đổi cỡ.
@@ -134,6 +137,9 @@ export default function NewsBuilderPage() {
 
 function NewsBuilder({ page }) {
   const navigate = useNavigate();
+  const { user } = useAuth();
+  const owner = user?.role === 'admin';
+  const lockBase = useRef(null);      // bản mở ra lúc đầu: các khung đã khoá mà nhân viên phải giữ nguyên
   const { layout, latest, canUndo, canRedo, commit, reset, undo, redo } = useHistory();
   const [meta, setMeta] = useState(null);
   const [loadError, setLoadError] = useState('');
@@ -170,7 +176,7 @@ function NewsBuilder({ page }) {
   const saved = useRef(null);
   const queue = useRef(Promise.resolve());
   const now = useRef({});
-  now.current = { get layout() { return latest.current.now; }, sel, mode, menu };
+  now.current = { get layout() { return latest.current.now; }, sel, mode, menu, blocks: meta?.blocks };
   const build = mode === 'build';
   const wide = typeof window !== 'undefined' && window.matchMedia('(min-width: 901px)').matches;
 
@@ -181,6 +187,7 @@ function NewsBuilder({ page }) {
   const load = useCallback((state, message = '') => {
     const start = state.draft?.layout || state.layout;
     saved.current = start;
+    lockBase.current = start;
     setMeta(state);
     reset(start);
     setSel(null);
@@ -229,7 +236,14 @@ function NewsBuilder({ page }) {
       say(`Đã đăng. Khách vào gaokinhbac.com${PAGE_PATHS[page]} sẽ thấy bản mới.`, 'ok');
     } catch (err) { say(err.message, 'error'); } finally { setPublishing(false); }
   };
-  const open = async (get, message) => { try { const next = await get(); commit(next.layout); setSel(null); say(message); } catch (err) { say(err.message, 'error'); } };
+  const open = async (get, message) => {
+    try {
+      const next = await get();
+      const problem = !owner && lockProblem(lockBase.current, next.layout);
+      if (problem) { say(problem, 'error'); return; }
+      commit(next.layout); setSel(null); say(message);
+    } catch (err) { say(err.message, 'error'); }
+  };
   const dropDraft = async () => {
     if (!window.confirm('Bỏ mọi thay đổi chưa đăng và quay về bản khách đang thấy?')) return;
     await queue.current;
@@ -237,7 +251,14 @@ function NewsBuilder({ page }) {
   };
 
   /* ---------- Sửa cây ---------- */
-  const setNodes = useCallback((change, group) => commit((cur) => { const nodes = change(cur.nodes); return nodes === cur.nodes ? cur : { ...cur, nodes }; }, group), [commit]);
+  // Nhân viên: mọi thay đổi đi qua đây, phá khung đã khoá thì bỏ và báo (máy chủ cũng chặn lại lần nữa).
+  const setNodes = useCallback((change, group) => commit((cur) => {
+    const nodes = change(cur.nodes);
+    if (nodes === cur.nodes) return cur;
+    const problem = !owner && lockProblem(lockBase.current, { nodes });
+    if (problem) { say(problem, 'error'); return cur; }
+    return { ...cur, nodes };
+  }, group), [commit, owner, say]);
   const change = useCallback((id, fn, group = '') => setNodes((nodes) => update(nodes, id, fn), group && `${id}:${group}`), [setNodes]);
   const found = layout && sel ? locate(layout.nodes, sel) : null;
   const node = found?.node || null;
@@ -356,7 +377,9 @@ function NewsBuilder({ page }) {
       openPicker({ make, drop, spotOf: () => (ctx.id && locate(now.current.layout.nodes, ctx.id) ? spotNear(now.current.layout.nodes, ctx.id, where, 'image') : spotFor('image')) });
       return;
     }
-    const item = MAKE[key]();
+    const stored = key.startsWith('block:') && now.current.blocks?.find((b) => `block:${b.id}` === key);
+    if (key.startsWith('block:') && !stored) return;
+    const item = stored ? fromSaved(stored.node) : MAKE[key]();
     setNodes((nodes) => {
       const spot = ctx.id && locate(nodes, ctx.id) ? spotNear(nodes, ctx.id, where, item.t) : spotFor(item.t);
       const next = place(nodes, item, spot);
@@ -366,6 +389,17 @@ function NewsBuilder({ page }) {
     setDrawer('');
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [change, place, setNodes, spotFor]);
+
+  /** Lưu khung đang chọn vào thư viện khối (dùng lại ở mọi trang). */
+  const saveBlock = async (item) => {
+    const name = window.prompt('Tên khối để tìm lại (VD: Thẻ khuyến mãi có nút Đặt ngay):', snippet(item).slice(0, 60) || LABELS[item.t]);
+    if (!name?.trim()) return;
+    try { const { blocks } = await api.adminNewsBlockSave(name.trim(), item); setMeta((cur) => ({ ...cur, blocks })); say(`Đã lưu khối “${name.trim()}”. Tìm ở bảng Thành phần → Khối đã lưu, hoặc gõ / trên trang.`, 'ok'); } catch (err) { say(err.message, 'error'); }
+  };
+  const dropBlock = async (block) => {
+    if (!window.confirm(`Xoá khối đã lưu “${block.name}”? Các trang đang dùng khối này không bị đổi.`)) return;
+    try { const { blocks } = await api.adminNewsBlockDelete(block.id); setMeta((cur) => ({ ...cur, blocks })); } catch (err) { say(err.message, 'error'); }
+  };
 
   /** Việc từ menu ⋮⋮. */
   const act = (id, name, value) => {
@@ -388,6 +422,8 @@ function NewsBuilder({ page }) {
       case 'copy': copy(id); break;
       case 'paste': if (clip.current) add(clone(clip.current), spotNear(now.current.layout.nodes, id, 'after', clip.current.t)); break;
       case 'delete': erase(id); break;
+      case 'lock': change(id, (cur) => { const { lock, ...rest } = cur; return lock ? rest : { ...rest, lock: true }; }); say(at.node.lock ? 'Đã mở khoá. Nhân viên sửa được cả khung này.' : 'Đã khoá bố cục. Nhân viên chỉ sửa được chữ, ảnh, link bên trong. Bấm Đăng lên web để áp dụng.', 'ok'); break;
+      case 'save-block': saveBlock(at.node); break;
       default:
     }
   };
@@ -693,6 +729,11 @@ function NewsBuilder({ page }) {
   const hovered = gutter && locate(layout.nodes, gutter.id);
   const gutterAt = (e) => { const b = e.currentTarget.getBoundingClientRect(); return { left: b.left, top: b.top, bottom: b.bottom }; };
   const menuNode = menu?.type === 'block' ? locate(layout.nodes, menu.id) : null;
+  // Nhân viên đứng trong khung đã khoá: ẩn kéo, dời, xoá, nhân đôi.
+  const selLocked = !owner && lockedAt(found);
+  const hoverLocked = !owner && lockedAt(hovered);
+  const savedItems = (meta.blocks || []).map((b) => [`block:${b.id}`, b.name, GLYPHS[b.node.t] || '▦', `${LABELS[b.node.t]}${b.user_name ? ` · ${b.user_name}` : ''}`]);
+  const extraGroups = savedItems.length ? [['Khối đã lưu', savedItems]] : [];
   const caretMarks = node && isText(node) ? marksOf(node.x, ...(caret?.id === node.id && caret.from !== caret.to ? [caret.from, caret.to] : [0, Infinity])) : {};
   // Bấm (không kéo) ở bảng bên trái: chèn sau phần tử đang chọn; đang chọn khung thì chèn vào trong khung.
   const besideSel = sel && !(isContainer(node) && node.t !== 'row') ? { id: sel } : {};
@@ -728,6 +769,22 @@ function NewsBuilder({ page }) {
               {tab === 'add' && (
                 <>
                   <p className="nb-tip">Kéo vào trang, hoặc bấm để chèn sau phần tử đang chọn. Trên trang: gõ <kbd>/</kbd> ở đầu dòng, hoặc bấm <b>＋</b> bên trái phần tử.</p>
+                  {(meta.blocks || []).length > 0 && (
+                    <section><h3>Khối đã lưu</h3>
+                      <div className="nb-palette nb-saved">
+                        {meta.blocks.map((b) => (
+                          <span key={b.id} className="nb-saved-item">
+                            <button type="button" title={`Kéo vào trang, hoặc bấm để chèn: ${b.name}`}
+                                    onPointerDown={(e) => { if (e.pointerType !== 'mouse') return; const made = fromSaved(b.node); startDrag(e, { make: () => made, type: made.t, label: b.name, tap: () => insertFrom(`block:${b.id}`, besideSel) }); }}
+                                    onDragStart={(e) => e.preventDefault()} onClick={(e) => { if (e.nativeEvent.pointerType !== 'mouse') insertFrom(`block:${b.id}`, besideSel); }}>
+                              <span aria-hidden="true">{GLYPHS[b.node.t] || '▦'}</span>{b.name}
+                            </button>
+                            {(owner || b.user_name === user?.full_name) && <button type="button" className="nb-saved-x" aria-label={`Xoá khối ${b.name}`} title="Xoá khối đã lưu" onClick={() => dropBlock(b)}>×</button>}
+                          </span>
+                        ))}
+                      </div>
+                    </section>
+                  )}
                   {PALETTE.map(([group, items]) => (
                     <section key={group}><h3>{group}</h3>
                       <div className="nb-palette">
@@ -789,29 +846,32 @@ function NewsBuilder({ page }) {
             </div>
             {build && frame && node && !drag && (
               <div className="nb-tools" style={{ left: Math.max(0, frame.left), top: frame.bar }} role="toolbar" aria-label={`Thao tác với ${LABELS[node.t]}`}>
-                <button type="button" className="nb-grip" aria-label="Kéo để dời chỗ" title="Kéo để dời chỗ, bấm để mở menu" onPointerDown={(e) => { e.preventDefault(); startDrag(e, { id: node.id, type: node.t, label: LABELS[node.t], tap: () => setMenu({ type: 'block', id: node.id, at: gutterAtEl(e.target) }) }); }}>⋮⋮ {LABELS[node.t]}</button>
+                {selLocked
+                  ? <button type="button" className="nb-grip locked" title="Khung đã khoá bố cục: sửa được chữ, ảnh, link. Bấm để mở menu" onClick={(e) => setMenu({ type: 'block', id: node.id, at: gutterAtEl(e.currentTarget) })}>🔒 {LABELS[node.t]}</button>
+                  : <button type="button" className="nb-grip" aria-label="Kéo để dời chỗ" title="Kéo để dời chỗ, bấm để mở menu" onPointerDown={(e) => { e.preventDefault(); startDrag(e, { id: node.id, type: node.t, label: LABELS[node.t], tap: () => setMenu({ type: 'block', id: node.id, at: gutterAtEl(e.target) }) }); }}>{node.lock ? '🔒' : '⋮⋮'} {LABELS[node.t]}</button>}
                 {found.parent && <button type="button" aria-label="Chọn khung bên ngoài" title="Chọn khung bên ngoài (Esc)" onClick={() => setSel(found.parent.id)}>⤴</button>}
-                <button type="button" aria-label="Lên trước" title="Lên trước" disabled={found.index === 0} onClick={() => shift(node.id, -1)}>{found.parent?.t === 'row' ? '←' : '↑'}</button>
-                <button type="button" aria-label="Xuống sau" title="Xuống sau" disabled={found.index >= (found.parent?.c || layout.nodes).length - 1} onClick={() => shift(node.id, 1)}>{found.parent?.t === 'row' ? '→' : '↓'}</button>
+                {!selLocked && <button type="button" aria-label="Lên trước" title="Lên trước" disabled={found.index === 0} onClick={() => shift(node.id, -1)}>{found.parent?.t === 'row' ? '←' : '↑'}</button>}
+                {!selLocked && <button type="button" aria-label="Xuống sau" title="Xuống sau" disabled={found.index >= (found.parent?.c || layout.nodes).length - 1} onClick={() => shift(node.id, 1)}>{found.parent?.t === 'row' ? '→' : '↓'}</button>}
                 {node.t === 'image' && <button type="button" aria-label="Đổi ảnh" title="Đổi ảnh" onClick={() => openPicker({ make: 'image', replace: node.id })}>🔄</button>}
+                {owner && <button type="button" aria-pressed={!!node.lock} aria-label={node.lock ? 'Mở khoá bố cục' : 'Khoá bố cục'} title={node.lock ? 'Mở khoá bố cục' : 'Khoá bố cục: nhân viên chỉ sửa chữ, ảnh, link bên trong'} onClick={() => act(node.id, 'lock')}>{node.lock ? '🔒' : '🔓'}</button>}
                 {node.t === 'image' && <button type="button" aria-pressed={node.p?.view === 'card'} aria-label="Ảnh dạng thẻ" title="Chèn / dạng thẻ" onClick={() => change(node.id, (cur) => setProps(cur, { view: cur.p?.view === 'card' ? '' : 'card' }))}>▢</button>}
                 {(node.t === 'section' || node.t === 'card') && <button type="button" aria-label="Ảnh nền" title="Ảnh nền" onClick={() => openPicker({ backdrop: node.id })}>🌄</button>}
-                {isContainer(node) && node.t !== 'row' && <button type="button" aria-label="Thêm ảnh vào đây" title="Thêm ảnh vào đây" onClick={() => openPicker({ make: 'image', spot: { parent: node.id } })}>🖼＋</button>}
-                <button type="button" aria-label="Nhân đôi" title="Nhân đôi (Ctrl+D)" onClick={() => duplicate(node.id)}>⧉</button>
-                <button type="button" className="danger" aria-label="Xoá" title="Xoá (Delete)" onClick={() => erase(node.id)}>🗑</button>
+                {!selLocked && isContainer(node) && node.t !== 'row' && <button type="button" aria-label="Thêm ảnh vào đây" title="Thêm ảnh vào đây" onClick={() => openPicker({ make: 'image', spot: { parent: node.id } })}>🖼＋</button>}
+                {!selLocked && <button type="button" aria-label="Nhân đôi" title="Nhân đôi (Ctrl+D)" onClick={() => duplicate(node.id)}>⧉</button>}
+                {!selLocked && <button type="button" className="danger" aria-label="Xoá" title="Xoá (Delete)" onClick={() => erase(node.id)}>🗑</button>}
               </div>
             )}
-            {build && frame?.corner && node?.t === 'image' && !drag && (
+            {build && frame?.corner && node?.t === 'image' && !selLocked && !drag && (
               <span className="nb-corner" style={{ left: frame.corner.left, top: frame.corner.top }} title="Kéo để đổi cỡ ảnh" aria-hidden="true" onPointerDown={(e) => startImageResize(e, node.id)} />
             )}
-            {build && gutter && hovered && !drag && !resizing && (
+            {build && gutter && hovered && !hoverLocked && !drag && !resizing && (
               <div className={`nb-gutter${gutter.inside ? ' inside' : ''}`} style={{ left: gutter.left, top: gutter.top }}>
                 <button type="button" aria-label={`Chèn bên dưới ${LABELS[hovered.node.t]}`} title="Chèn bên dưới" onClick={(e) => setMenu({ type: 'insert', at: gutterAt(e), ctx: { id: gutter.id, where: 'after' } })}>＋</button>
                 <button type="button" className="nb-grip" aria-label={`Kéo để dời ${LABELS[hovered.node.t]}, bấm để mở menu`} title="Kéo để dời chỗ · bấm để mở menu"
                         onPointerDown={(e) => { e.preventDefault(); const at = gutterAt(e); const id = gutter.id; setSel(id); startDrag(e, { id, type: hovered.node.t, label: LABELS[hovered.node.t], tap: () => setMenu({ type: 'block', id, at }) }); }}>⋮⋮</button>
               </div>
             )}
-            {build && gutter?.handles?.map((h) => !drag && (
+            {build && !hoverLocked && gutter?.handles?.map((h) => !drag && (
               <span key={h.i} className="nb-handle" style={{ left: h.left, top: h.top, height: h.height }} title="Kéo để đổi bề rộng cột" aria-hidden="true" onPointerDown={(e) => startResize(e, gutter.row, h.i)} />
             ))}
             {resizing && <div className="nb-line" style={{ left: resizing.left, top: resizing.top, width: 3, height: resizing.height }} />}
@@ -839,11 +899,12 @@ function NewsBuilder({ page }) {
                   onTurn={(kind) => { change(node.id, (cur) => turnInto(cur, kind)); focusNext.current = node.id; }}
                   onClear={() => change(node.id, (cur) => ({ ...cur, x: markRange(cur.x, caret.from, caret.to, { b: false, i: false, u: false, k: false, c: '', g: '', h: '' }) }))} />
       )}
-      {menu?.type === 'insert' && <InsertMenu at={menu.at} onPick={(key) => insertFrom(key, menu.ctx)} onClose={() => setMenu(null)} />}
-      {menu?.type === 'slash' && <InsertMenu ref={menuRef} at={menu.at} query={menu.query} title="Chèn bằng lệnh /" onPick={(key) => insertFrom(key, menu.ctx)} onClose={() => setMenu(null)} />}
+      {menu?.type === 'insert' && <InsertMenu at={menu.at} extra={extraGroups} onPick={(key) => insertFrom(key, menu.ctx)} onClose={() => setMenu(null)} />}
+      {menu?.type === 'slash' && <InsertMenu ref={menuRef} at={menu.at} query={menu.query} title="Chèn bằng lệnh /" extra={extraGroups} onPick={(key) => insertFrom(key, menu.ctx)} onClose={() => setMenu(null)} />}
       {menu?.type === 'linkpick' && <LinkChooser at={menu.at} onPick={(v) => pickLinkView(menu.info, v)} onClose={() => setMenu(null)} />}
       {menuNode && (
         <BlockMenu at={menu.at} node={menuNode.node} hasParent={!!menuNode.parent} canPaste={!!clip.current} onClose={() => setMenu(null)}
+                   locked={!owner && lockedAt(menuNode)} owner={owner} ownLock={!!menuNode.node.lock}
                    marks={isText(menuNode.node) ? marksOf(menuNode.node.x, 0, Infinity) : {}} act={(name, value) => act(menu.id, name, value)} />
       )}
       {drag && <div className="nb-ghost" style={{ left: drag.x + 12, top: drag.y + 12 }}>{drag.label}</div>}

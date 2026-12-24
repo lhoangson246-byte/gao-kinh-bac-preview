@@ -1,12 +1,13 @@
 import express, { Router } from 'express';
 import db from '../db.js';
-import { requireAuth, requireAdmin } from '../middleware/auth.js';
+import { requireAuth } from '../middleware/auth.js';
+import { requirePermission } from '../permissions.js';
 import { validateRoutes } from '../schemas.js';
 import { HttpError, toInteger } from '../validate.js';
 import { writeAdminAudit } from '../audit.js';
 import { todayVN } from '../shop-info.js';
 import { readLanding } from '../news-landing.js';
-import { PAGES, ctaOf, dropDraft, editorState, originalLayout, pageCode, priceCount, publishLayout, readLayout, readVersion, saveDraft } from '../news-layout.js';
+import { PAGES, ctaOf, deleteBlock, dropDraft, editorState, listBlocks, saveBlock, originalLayout, pageCode, priceCount, publishLayout, readLayout, readVersion, saveDraft } from '../news-layout.js';
 import { layoutExtras } from '../layout-data.js';
 import { finishFile, openFile, putPart, sendFile } from '../news-files.js';
 import { NEWS_CATEGORIES, currentPrices, listAll, listPublished, priceSnapshot, readPostInput, readPublished } from '../news.js';
@@ -42,9 +43,12 @@ publicNews.get('/:slug', (req, res) => {
   res.json({ post, categories: NEWS_CATEGORIES, cta: ctaOf() });
 });
 
-/** /api/admin/news — quản trị viên viết, sửa, đăng / gỡ bài. Mọi thay đổi ghi nhật ký. */
+/**
+ * /api/admin/news — viết, sửa, đăng / gỡ bài và thiết kế trang. Chủ cửa hàng, hoặc nhân viên có quyền 'news.edit'
+ * (24/12/2026); nhân viên không đổi được khung đã khoá bố cục (kiểm tra trong news-layout.js). Mọi thay đổi ghi nhật ký.
+ */
 export const adminNews = Router();
-adminNews.use(requireAuth, requireAdmin);
+adminNews.use(requireAuth, requirePermission('news.edit'));
 // Thân yêu cầu là chính phần tệp, nên đứng trước bộ kiểm tra JSON.
 adminNews.put('/files/:id/parts/:idx', express.raw({ type: 'application/octet-stream', limit: '3mb' }), (req, res) => {
   putPart(req.params.id, req.params.idx, req.body);
@@ -65,7 +69,7 @@ adminNews.get('/', (req, res) => res.json(all()));
 /* Trình thiết kế kéo thả cho Bảng tin và hai trang "Về chúng tôi" (phải đứng trước /:id). `page` ở query hoặc body. */
 const pageOf = (req) => pageCode(req.body?.page || req.query.page);
 const editorView = (page) => ({
-  ...editorState(page), pages: Object.fromEntries(Object.entries(PAGES).map(([code, x]) => [code, { path: x.path, name: x.name }])),
+  ...editorState(page), blocks: listBlocks(), pages: Object.fromEntries(Object.entries(PAGES).map(([code, x]) => [code, { path: x.path, name: x.name }])),
   day: todayVN(), prices: currentPrices().slice(0, 30), posts: listPublished({}), categories: NEWS_CATEGORIES, ...layoutExtras({ nodes: [] }, true),
 });
 adminNews.get('/layout', (req, res) => res.json(editorView(pageOf(req))));
@@ -79,6 +83,20 @@ adminNews.post('/layout/publish', (req, res) => {
   // Nhật ký chỉ ghi số bản; nội dung đầy đủ của 20 bản gần nhất nằm ở news_layouts.
   writeAdminAudit(req, { action: 'news.layout.publish', entityType: 'news_layout', entityId: id, after: { page, version: id, elements: nodes } });
   res.status(201).json(editorView(page));
+});
+/* Khối đã lưu để chèn lại vào trang nào cũng được. */
+adminNews.get('/blocks', (req, res) => res.json({ blocks: listBlocks() }));
+adminNews.post('/blocks', (req, res) => {
+  const id = saveBlock(req.body.name, req.body.node, req.user);
+  writeAdminAudit(req, { action: 'news.block.create', entityType: 'news_block', entityId: id, after: { name: req.body.name } });
+  res.status(201).json({ blocks: listBlocks() });
+});
+adminNews.delete('/blocks/:id', (req, res) => {
+  const id = toInteger(req.params.id, { min: 1 });
+  if (!id) throw new HttpError(400, 'Mã khối không hợp lệ.');
+  const name = deleteBlock(id, req.user);
+  writeAdminAudit(req, { action: 'news.block.delete', entityType: 'news_block', entityId: id, before: { name } });
+  res.json({ blocks: listBlocks() });
 });
 adminNews.post('/files', (req, res) => res.status(201).json(openFile(req.body)));
 adminNews.post('/files/:id/finish', (req, res) => res.status(201).json({ file: finishFile(req.params.id) }));

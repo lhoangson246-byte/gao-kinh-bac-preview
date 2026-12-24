@@ -121,7 +121,7 @@ function LandingView() {
   const [error, setError] = useState('');
   useEffect(() => { api.news().then(setData).catch((err) => setError(err.message)); }, []);
   useSeo(data?.layout.seo.title, data?.layout.seo.description, '/bang-tin');
-  const { isAdmin } = useAuth();
+  const { can } = useAuth();
   // Mở thẳng /bang-tin#doi-tac: phần này vẽ sau khi tải dữ liệu nên phải tự cuộn tới.
   const { hash, key } = useLocation();
   useEffect(() => { if (data && hash) document.getElementById(hash.slice(1))?.scrollIntoView(); }, [data, hash, key]);
@@ -131,7 +131,7 @@ function LandingView() {
       {error && <p className="alert error" role="alert">{error}</p>}
       {!data ? !error && <ListSkeleton rows={4} label={t('common.loading')} />
         : <LayoutView layout={data.layout} data={data} renderPost={(p) => <Card key={p.id} post={p} />} />}
-      {isAdmin && <Link className="btn btn-primary nl-edit-link" to="/quan-tri/bang-tin">✏️ Sửa trang này</Link>}
+      {can('news.edit') && <Link className="btn btn-primary nl-edit-link" to="/quan-tri/bang-tin">✏️ Sửa trang này</Link>}
     </div>
   );
 }

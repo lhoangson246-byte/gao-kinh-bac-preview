@@ -3,7 +3,7 @@ import useScrollTabs from './useScrollTabs.js';
 import { useAuth } from '../context/AuthContext.jsx';
 import { PRICE_VIEW_PERMISSIONS } from '../priceAccess.js';
 
-const ADMIN_TAB_PERMISSIONS = ['orders.view', 'products.manage', 'customers.manage', 'revenue.view'];
+const ADMIN_TAB_PERMISSIONS = ['orders.view', 'products.manage', 'customers.manage', 'revenue.view', 'news.edit'];
 const INVENTORY_PERMISSIONS = ['inventory.view', 'inventory.receive', 'inventory.transfer', 'inventory.count'];
 
 /**

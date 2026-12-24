@@ -15,7 +15,7 @@ import { Card } from './News.jsx';
  */
 export default function About() {
   const { t } = useI18n();
-  const { isAdmin } = useAuth();
+  const { can } = useAuth();
   const reviewsTab = useLocation().pathname.startsWith('/ve-chung-toi/danh-gia');
   const [data, setData] = useState(null);
   const [error, setError] = useState('');
@@ -42,7 +42,7 @@ export default function About() {
       {error && <p className="alert error" role="alert">{error}</p>}
       {!data && !error && <ListSkeleton rows={3} label={t('common.loading')} />}
       {data?.layout && <LayoutView layout={data.layout} data={data} renderPost={(p) => <Card key={p.id} post={p} />} />}
-      {isAdmin && <Link className="btn btn-primary nl-edit-link" to={`/quan-tri/bang-tin/${reviewsTab ? 'danh-gia' : 'gioi-thieu'}`}>✏️ Sửa trang này</Link>}
+      {can('news.edit') && <Link className="btn btn-primary nl-edit-link" to={`/quan-tri/bang-tin/${reviewsTab ? 'danh-gia' : 'gioi-thieu'}`}>✏️ Sửa trang này</Link>}
     </div>
   );
 }

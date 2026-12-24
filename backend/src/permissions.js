@@ -28,6 +28,7 @@ export const PERMISSIONS = {
   'prices.manage': 'Bảng giá: sửa giá bán lẻ (giá web) và giá bán buôn theo bậc, đặt bậc giá cho khách buôn',
   'support.chat': 'Chat với khách: nhận và trả lời tin nhắn chăm sóc khách hàng trên web',
   'documents.manage': 'Giấy tờ nội bộ: xem giấy tờ, lập, sửa và in phiếu xuất kho, hợp đồng',
+  'news.edit': 'Bảng tin: viết, đăng bài và sửa trang Bảng tin, Về chúng tôi (khung chủ cửa hàng đã khoá thì chỉ sửa chữ, ảnh)',
 };
 export const PERMISSION_CODES = Object.keys(PERMISSIONS);
 

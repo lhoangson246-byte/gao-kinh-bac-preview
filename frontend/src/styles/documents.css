@@ -56,6 +56,7 @@ button.doc-file { padding: 0; border: 0; background: none; font: inherit; text-a
 .doc-bar-actions { display: flex; flex-wrap: wrap; gap: 8px; }
 .doc-fields, .doc-fields form { display: flex; flex-wrap: wrap; align-items: end; gap: 10px 14px; }
 .doc-fields { margin-bottom: 14px; }
+.doc-fields .doc-name { flex: 1 1 360px; max-width: 640px; }
 .doc-fields label, .doc-fields .input, .doc-upload-fields .input { margin: 0; }
 .doc-fields form { margin-left: auto; }
 .doc-note { width: min(210mm, 100%); margin: 12px auto 0; color: var(--muted); font-size: .86rem; }
