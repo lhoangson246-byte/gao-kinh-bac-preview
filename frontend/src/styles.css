@@ -2157,8 +2157,11 @@ label b { color: var(--danger); }
 
 /* --- Chuyển khoản: mã QR, gửi ảnh đã chuyển (12/11/2026) --- */
 .transfer-box { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 12px 16px; margin: 10px 0; padding: 12px; border: 1.5px solid #b9cfe9; border-radius: 14px; background: #f3f8ff; text-align: left; }
-.transfer-qr { flex: 0 0 168px; width: 168px; height: 168px; padding: 6px; border-radius: 10px; background: #fff; box-shadow: 0 2px 8px rgba(20, 40, 80, .12); }
-.transfer-qr img { display: block; width: 100%; height: 100%; object-fit: contain; }
+/* Ảnh QR theo đúng tỉ lệ ảnh ngân hàng (thẻ VCB OneQR cao hơn rộng), kèm nút lưu ảnh để khách đang dùng điện thoại mở bằng app ngân hàng (25/12/2026). */
+.transfer-qr { display: grid; flex: 0 0 200px; gap: 6px; width: 200px; padding: 6px; border-radius: 10px; background: #fff; box-shadow: 0 2px 8px rgba(20, 40, 80, .12); }
+.transfer-qr img { display: block; width: 100%; height: auto; max-height: 280px; object-fit: contain; }
+.transfer-save { justify-self: center; padding: 4px 10px; border-radius: 8px; color: #0b3a82; font-size: .8rem; font-weight: 750; text-decoration: none; }
+.transfer-save:hover { background: #e9f2ff; }
 .transfer-info { display: grid; flex: 1 1 200px; gap: 6px; min-width: 0; align-content: start; }
 .transfer-info strong { color: #0b3a82; font-size: .98rem; }
 .transfer-info p { margin: 0; font-size: .88rem; line-height: 1.45; }
@@ -2177,7 +2180,7 @@ label b { color: var(--danger); }
 .visually-hidden { position: absolute !important; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 @media (max-width: 560px) {
   .transfer-box { justify-content: center; }
-  .transfer-qr { flex-basis: 180px; width: 180px; height: 180px; }
+  .transfer-qr { flex-basis: 220px; width: 220px; }
 }
 
 /* --- Giỏ hàng gọn, nút đặt hàng cố định; chọn kho xuất ở form tạo đơn (13/11/2026) --- */

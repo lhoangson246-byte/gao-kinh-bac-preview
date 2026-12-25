@@ -2197,6 +2197,14 @@ Bảng chấm công mở lúc 16h00 thay cho 17h00, vẫn đóng lúc 24h00 cùn
 - Bộ giấy tờ của đối tác lớn (giấy đề nghị thanh toán, biên bản nghiệm thu, phụ lục hợp đồng) có tên người và số tài khoản nên **không** nằm trong kho mã: chủ cửa hàng tự tải tệp Word lên ở Quản trị → Giấy tờ.
 - Schema `2026-12-24-v1`. Kiểm thử: `test/news.mjs` (86 mục, có phần nhân viên, khoá, khối đã lưu).
 
+## Mã QR chuyển khoản tự sửa ở Cập nhật (25/12/2026)
+
+- Quản trị → Cập nhật có mục riêng **"Mã QR chuyển khoản"** (`#ma-qr-chuyen-khoan`), tách khỏi phần hoá đơn và có nút "Lưu mã QR" riêng. Nút chỉ bật khi đã đổi ảnh. Bên cạnh là khung xem trước giống hệt khách thấy: ảnh QR, ngân hàng, số tài khoản, chủ tài khoản (lấy từ phần hoá đơn). Bấm "Bỏ ảnh" rồi lưu thì quay về mã mặc định.
+- Máy chủ không đổi: `PUT /api/admin/settings/business` nhận riêng `{ bank_qr_url }` và vẫn chỉ chủ cửa hàng gọi được.
+- Phía khách (đặt hàng, đặt nhanh, sau khi đặt): mã QR giữ đúng tỉ lệ của thẻ VCB OneQR, rộng 200–220px (trước đây bị nén vào ô vuông 168px nên phần mã chỉ khoảng 100px). Thêm nút "Lưu ảnh QR" để khách đặt bằng điện thoại lưu ảnh rồi mở bằng app ngân hàng. Chữ có đủ vi/en/zh.
+- `frontend/public/bank-qr.png` (mã mặc định khi chưa tải ảnh riêng) được thay bằng mã VCB OneQR mới, nén còn khoảng 24 KB. Đã giải mã: nội dung trùng với ảnh đang dùng trên trang thật, nên không phải sửa dữ liệu trên máy chủ.
+- Nếu đổi tài khoản: tải ảnh QR mới ở mục này **và** sửa ngân hàng / số tài khoản / chủ tài khoản ở mục hoá đơn để hai bên khớp nhau.
+
 ## Tự kiểm tra an toàn
 
 Có hai nhóm việc: nhóm máy kiểm tra hộ được, và nhóm chỉ chủ cửa hàng kiểm tra được.

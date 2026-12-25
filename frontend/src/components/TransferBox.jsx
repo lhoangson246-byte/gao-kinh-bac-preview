@@ -81,7 +81,8 @@ export default function TransferBox({ amount, order = null, guestToken = null })
   return (
     <div className="transfer-box">
       <div className="transfer-qr">
-        {qr && <img src={qr} alt={t('transfer.qrAlt')} width="168" height="168" decoding="async" />}
+        {qr && <img src={qr} alt={t('transfer.qrAlt')} width="200" height="235" decoding="async" />}
+        {qr && <a className="transfer-save" href={qr} download="ma-qr-chuyen-khoan-gao-kinh-bac">⬇ {t('transfer.saveQr')}</a>}
       </div>
       <div className="transfer-info">
         <strong>{t('transfer.title')}</strong>

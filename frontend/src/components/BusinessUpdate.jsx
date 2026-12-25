@@ -3,7 +3,7 @@ import { scriptWithSecret } from '../attendanceSheetScript.js';
 import { api } from '../api';
 import BannerSettings from './BannerSettings.jsx';
 import ImagePicker from './ImagePicker.jsx';
-import { invoiceHeader, loadShopSettings } from '../shopInfo.js';
+import { DEFAULT_QR, invoiceHeader, loadShopSettings } from '../shopInfo.js';
 
 const FIELDS = [
   ['company', 'Tên công ty (đầu hoá đơn)', 'Công Ty CP Lương Thực Lúa Vàng Châu Á'],
@@ -30,8 +30,9 @@ export function noticeSentence(n) {
 /**
  * Quản trị → CẬP NHẬT (20/11/2026, chỉ chủ cửa hàng):
  *  - Trang chủ: ảnh banner, số tư vấn, Zalo, email, các cơ sở (BannerSettings; chuyển từ mục Sản phẩm sang ngày 14/12/2026).
- *  - Thông tin trên hoá đơn: tên công ty, địa chỉ, điện thoại, tài khoản ngân hàng, mã QR chuyển khoản.
+ *  - Thông tin trên hoá đơn: tên công ty, địa chỉ, điện thoại, tài khoản ngân hàng.
  *    Dùng cho hoá đơn in, khung chuyển khoản của khách, đầu báo cáo đóng ngày.
+ *  - Mã QR chuyển khoản (mục riêng, nút lưu riêng từ 25/12/2026): khách thấy khi chọn Chuyển khoản; có xem trước đúng khung khách thấy.
  *  - Thông báo trên banner trang khách: nghỉ lễ / Tết (từ ngày – đến ngày – mở lại ngày) và cập nhật trang web
  *    (từ ngày – đến ngày). Mặc định hiện trước 7 ngày; chọn "Hiện từ ngày" để đổi.
  */
@@ -63,8 +64,8 @@ export default function BusinessUpdate({ notify }) {
     setErrors({});
     setMessage('');
     try {
-      const body = part === 'invoice'
-        ? { invoice, bank_qr_url: qr || null }
+      const body = part === 'invoice' ? { invoice }
+        : part === 'qr' ? { bank_qr_url: qr || null }
         : part === 'maps' ? { maps_api_key: mapsKey.trim() }
           : part === 'sheets' ? { sheets_url: sheetsUrl.trim() }
             : part === 'sheets-secret' ? { sheets_new_secret: true }
@@ -73,6 +74,7 @@ export default function BusinessUpdate({ notify }) {
       apply(result);
       loadShopSettings({ fresh: true });
       setMessage(part === 'invoice' ? 'Đã lưu thông tin hoá đơn. Hoá đơn in và khung chuyển khoản dùng thông tin mới ngay.'
+        : part === 'qr' ? (qr ? 'Đã lưu mã QR. Khách chọn Chuyển khoản sẽ thấy mã mới ngay (khách đang mở trang thì tải lại trang).' : 'Đã bỏ ảnh QR riêng: khung chuyển khoản dùng mã QR mặc định.')
         : part === 'maps' ? (mapsKey.trim() ? 'Đã lưu khoá Google Maps. Mở lại trang Đơn hàng (tải lại trang) để thấy bản đồ đường phố thật.' : 'Đã bỏ khoá Google Maps: bản đồ điều phối dùng bản đồ mô phỏng.')
           : part === 'sheets' ? (sheetsUrl.trim() ? 'Đã nối Google Sheet. Vào trang Chấm công bấm "Đồng bộ Google Sheet" để gửi thử.' : 'Đã ngắt Google Sheet: chấm công không gửi đi nữa.')
             : part === 'sheets-secret' ? 'Đã tạo mã bí mật mới — chép lại đoạn script (có mã mới) dán đè vào Apps Script rồi Triển khai lại.'
@@ -106,17 +108,40 @@ export default function BusinessUpdate({ notify }) {
             </label>
           ))}
         </div>
-        <div className="business-qr">
-          <ImagePicker label="Mã QR chuyển khoản" subject="mã QR tài khoản ngân hàng" maxEdge={1200}
-                       value={qr} error={errors.bank_qr_url} onChange={(url) => setQr(url || '')} />
-          <div className="business-preview" aria-label="Xem trước đầu hoá đơn">
-            <small>Xem trước đầu hoá đơn</small>
-            <strong>{header.company}</strong>
-            {header.lines.map((parts) => <p key={parts[0]}>{parts.join(' | ')}</p>)}
-          </div>
+        <div className="business-preview" aria-label="Xem trước đầu hoá đơn">
+          <small>Xem trước đầu hoá đơn</small>
+          <strong>{header.company}</strong>
+          {header.lines.map((parts) => <p key={parts[0]}>{parts.join(' | ')}</p>)}
         </div>
         {errors.invoice && <p className="alert error" role="alert">{errors.invoice}</p>}
         <button type="button" className="btn btn-primary" disabled={!!busy} onClick={() => save('invoice')}>{busy === 'invoice' ? 'Đang lưu…' : 'Lưu thông tin hoá đơn'}</button>
+      </section>
+
+      <section className="form-card flat" id="ma-qr-chuyen-khoan">
+        <h2>Mã QR chuyển khoản</h2>
+        <p className="field-help">
+          Khách thấy mã này khi chọn <b>Chuyển khoản</b> ở trang đặt hàng, trang đặt nhanh và ngay sau khi đặt đơn. Đổi tài khoản thì tải ảnh QR mới
+          lên (ảnh chụp từ ứng dụng ngân hàng, cắt gọn quanh mã) và sửa số tài khoản ở mục trên cho khớp. Bỏ ảnh thì dùng mã QR mặc định.
+        </p>
+        <div className="business-qr">
+          <ImagePicker label="Ảnh mã QR" subject="mã QR tài khoản ngân hàng" maxEdge={1200}
+                       value={qr} error={errors.bank_qr_url} onChange={(url) => setQr(url || '')} />
+          <div className="business-transfer" aria-label="Khách sẽ thấy như thế này">
+            <small>Khách sẽ thấy như thế này</small>
+            <div className="business-transfer-box">
+              <img src={qr || DEFAULT_QR} alt="Mã QR chuyển khoản" width="150" height="150" />
+              <div>
+                <strong>Chuyển khoản ngân hàng</strong>
+                <p>Ngân hàng {invoice.bank_name || '…'}: <b>{invoice.bank_number || '…'}</b></p>
+                <p>Chủ tài khoản: <b>{invoice.bank_holder || '…'}</b></p>
+                <p>Nội dung: <b>mã đơn hàng</b></p>
+              </div>
+            </div>
+            <small>Quét thử mã bằng ứng dụng ngân hàng trước khi lưu, xem đúng tên chủ tài khoản.</small>
+          </div>
+        </div>
+        {errors.qr && <p className="alert error" role="alert">{errors.qr}</p>}
+        <button type="button" className="btn btn-primary" disabled={!!busy || qr === (data.bank_qr_url || '')} onClick={() => save('qr')}>{busy === 'qr' ? 'Đang lưu…' : 'Lưu mã QR'}</button>
       </section>
 
       <section className="form-card flat">
