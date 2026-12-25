@@ -3,7 +3,7 @@ import { scriptWithSecret } from '../attendanceSheetScript.js';
 import { api } from '../api';
 import BannerSettings from './BannerSettings.jsx';
 import ImagePicker from './ImagePicker.jsx';
-import { DEFAULT_QR, invoiceHeader, loadShopSettings } from '../shopInfo.js';
+import { DEFAULT_QR, invoiceHeader, loadShopSettings, vatRate, vatSplit } from '../shopInfo.js';
 
 const FIELDS = [
   ['company', 'Tên công ty (đầu hoá đơn)', 'Công Ty CP Lương Thực Lúa Vàng Châu Á'],
@@ -107,7 +107,19 @@ export default function BusinessUpdate({ notify }) {
               {errors[key] && <small className="err">{errors[key]}</small>}
             </label>
           ))}
+          <label>Thuế GTGT trên hoá đơn
+            <select className="input" value={vatRate(invoice)} onChange={(e) => setInvoice({ ...invoice, vat_percent: Number(e.target.value) })} aria-invalid={!!errors.vat_percent}>
+              {[5, 8, 10, 0].map((r) => <option key={r} value={r}>{r ? `${r}% (giá bán đã gồm thuế)` : 'Không tách thuế'}</option>)}
+            </select>
+            {errors.vat_percent && <small className="err">{errors.vat_percent}</small>}
+          </label>
         </div>
+        {vatSplit(145000, vatRate(invoice)) && (
+          <p className="field-help">
+            Khách vẫn trả đúng giá bán. Hoá đơn in thêm hai dòng, ví dụ đơn 145.000đ: giá chưa thuế {vatSplit(145000, vatRate(invoice)).before.toLocaleString('vi-VN')}đ,
+            thuế GTGT {vatRate(invoice)}% {vatSplit(145000, vatRate(invoice)).tax.toLocaleString('vi-VN')}đ. <b>Không tách thuế</b> cho khách buôn và khách công nợ có tên công ty.
+          </p>
+        )}
         <div className="business-preview" aria-label="Xem trước đầu hoá đơn">
           <small>Xem trước đầu hoá đơn</small>
           <strong>{header.company}</strong>

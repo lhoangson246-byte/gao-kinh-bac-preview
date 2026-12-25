@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { parseServerTime } from '../../api';
 import { moneyInWords } from '../../moneyWords.js';
-import { DEFAULT_INVOICE, loadShopSettings } from '../../shopInfo.js';
+import { DEFAULT_INVOICE, loadShopSettings, vatRate, vatSplit } from '../../shopInfo.js';
 import DocPrint from './DocPrint.jsx';
 import { dateInWords, docNumber } from './Editable.jsx';
 
@@ -23,6 +23,8 @@ export function RetailInvoiceSheet({ invoice, shop }) {
     invoice.discount > 0 && [`Giảm giá${invoice.discount_percent > 0 ? ` (${docNumber(invoice.discount_percent)}%)` : ''}`, invoice.discount],
     invoice.voucher_discount > 0 && ['Voucher đổi điểm', invoice.voucher_discount],
   ].filter(Boolean);
+  // Giá đã gồm thuế GTGT: tách giá chưa thuế và tiền thuế (khách công nợ có tên công ty thì không tách).
+  const split = vatSplit(invoice.total, vatRate(shop), !!invoice.debt_company);
   return (
     <article className="doc-sheet slip">
       <header className="slip-head">
@@ -60,7 +62,9 @@ export function RetailInvoiceSheet({ invoice, shop }) {
         <tbody className="slip-total">
           <tr><td /><td className="mid"><b>Cộng</b></td><td className="mid">x</td><td className="num"><b>{docNumber(quantity)}</b></td><td className="mid">x</td><td className="num"><b>{docNumber(invoice.subtotal) || '-'}</b></td></tr>
           {deductions.map(([name, amount]) => <tr key={name}><td /><td className="mid">{name}</td><td /><td /><td /><td className="num">- {docNumber(amount)}</td></tr>)}
-          {deductions.length > 0 && <tr><td /><td className="mid"><b>Khách trả</b></td><td /><td /><td /><td className="num"><b>{docNumber(invoice.total) || '0'}</b></td></tr>}
+          {split && <tr><td /><td className="mid">Giá chưa thuế GTGT</td><td /><td /><td /><td className="num">{docNumber(split.before)}</td></tr>}
+          {split && <tr><td /><td className="mid">Thuế GTGT ({split.rate}%)</td><td /><td /><td /><td className="num">{docNumber(split.tax)}</td></tr>}
+          {(deductions.length > 0 || split) && <tr><td /><td className="mid"><b>{split ? 'Khách trả (đã gồm thuế)' : 'Khách trả'}</b></td><td /><td /><td /><td className="num"><b>{docNumber(invoice.total) || '0'}</b></td></tr>}
         </tbody>
       </table>
       <p className="slip-words"><span>Tổng số tiền bằng chữ:</span> <i>{moneyInWords(invoice.total)}</i></p>

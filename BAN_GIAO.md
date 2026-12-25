@@ -2205,6 +2205,20 @@ Bảng chấm công mở lúc 16h00 thay cho 17h00, vẫn đóng lúc 24h00 cùn
 - `frontend/public/bank-qr.png` (mã mặc định khi chưa tải ảnh riêng) được thay bằng mã VCB OneQR mới, nén còn khoảng 24 KB. Đã giải mã: nội dung trùng với ảnh đang dùng trên trang thật, nên không phải sửa dữ liệu trên máy chủ.
 - Nếu đổi tài khoản: tải ảnh QR mới ở mục này **và** sửa ngân hàng / số tài khoản / chủ tài khoản ở mục hoá đơn để hai bên khớp nhau.
 
+## Tạo đơn tra khách, việc cần làm, thuế GTGT trên hoá đơn (25/12/2026)
+
+- **Tạo đơn: tra khách khi gõ.** Ô "Họ tên khách" và "Số điện thoại" hiện gợi ý khi gõ từ 2 chữ (hoặc 3 số). Tìm không dấu, kể cả **họ tên khách đăng ký tài khoản web**. Mỗi gợi ý là một cặp khách + địa chỉ đã giao. Bấm (hoặc ↓ rồi Enter) là điền tên, số điện thoại, địa chỉ và định vị. Khách buôn thì form tự chuyển sang Khách buôn để lấy giá riêng. Đủ 10 số thì dưới ô địa chỉ có các nút "Địa chỉ khác đã giao" để đổi nhanh.
+  - Nguồn: hồ sơ khách, tài khoản khách, địa chỉ các đơn trước, sổ địa chỉ, khách buôn (`customer-search.js`, máy chủ gộp trùng theo số điện thoại + địa chỉ). API mới `GET /api/admin/customer-profiles/search?q=` chỉ cho người có quyền tạo đơn hoặc quản lý khách hàng. Trang Giao hàng vẫn chỉ thấy khách có địa chỉ.
+- **Ghi chú, hạn chót, việc cần làm.** Nút "📝 Việc cần làm" ở góc trái dưới mọi trang quản trị, cho mọi tài khoản nhân viên (chat với khách vẫn ở góc phải).
+  - Thêm việc, chọn **người làm** (danh sách nhân viên kèm chức danh, ví dụ "Thủ kho" đặt ở Quản trị → Nhân viên), đặt hạn (ngày, giờ nếu cần), ghi chú thêm.
+  - Ba tab: Của tôi / Tất cả / Đã xong (3 ngày gần nhất). Quá hạn tô đỏ, hạn hôm nay tô vàng; số trên nút là việc của mình, chuyển đỏ khi có việc quá hạn.
+  - Ai cũng tick xong được, máy ghi ai tick và lúc nào. Sửa và xoá chỉ người tạo việc hoặc chủ cửa hàng (kiểm tra ở máy chủ).
+  - Danh sách tự làm mới mỗi phút. Bảng mới `staff_tasks`, tối đa 300 việc chưa xong. API `/api/staff-tasks` (GET, POST, PATCH `/:id`, DELETE `/:id`).
+- **Thuế GTGT 5% trên hoá đơn.** Theo chủ cửa hàng: **giá bán đã gồm thuế**, nên khách vẫn trả đúng tổng tiền. Doanh thu, công nợ, số tiền thu khi giao và mã QR không đổi. Hoá đơn in (đơn hàng và hoá đơn tại quầy) thêm dòng "Giá chưa thuế GTGT" và "Thuế GTGT (5%)", tổng ghi "đã gồm thuế". Ví dụ 145.000đ = 138.095đ + 6.905đ.
+  - **Không tách thuế**: đơn khách buôn, và khách công nợ có tên công ty. Khách công nợ nhận theo số điện thoại (`debt_accounts.company`), nên mọi đơn của số đó đều không tách. Máy chủ gửi kèm `debt_company` ở danh sách đơn và hoá đơn tại quầy (`tax-exempt.js`).
+  - Mức thuế sửa ở Quản trị → Cập nhật → Thông tin trên hoá đơn → "Thuế GTGT trên hoá đơn" (5 / 8 / 10% hoặc "Không tách thuế"). Lưu trong `invoice_info.vat_percent`, mặc định 5.
+- Schema `2026-12-25-v1`. Kiểm thử: `test/staff-tasks.mjs` (31 mục: việc cần làm, tra khách, thuế; chạy được với `TEST_TURSO=1`).
+
 ## Tự kiểm tra an toàn
 
 Có hai nhóm việc: nhóm máy kiểm tra hộ được, và nhóm chỉ chủ cửa hàng kiểm tra được.

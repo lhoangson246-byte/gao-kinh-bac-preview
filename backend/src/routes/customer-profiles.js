@@ -9,10 +9,12 @@ import { writeAdminAudit } from '../audit.js';
 import { parseMapLink, splitAddressMap } from '../map-link.js';
 import { saveCustomer, shapeProfile } from '../customer-profiles.js';
 import { attachItems } from '../order-lists.js';
+import { searchCustomers } from '../customer-search.js';
 
 /**
  * /api/admin/customer-profiles — hồ sơ khách tự lưu từ các đơn (18/11/2026).
  *  - GET /lookup?phone= : nhân viên tạo đơn gõ số điện thoại thì điền sẵn tên, địa chỉ, định vị.
+ *  - GET /search?q=     : gợi ý khi gõ họ tên (kể cả họ tên đăng ký tài khoản) hoặc vài số điện thoại (25/12/2026).
  *  - GET /?q=&offset=   : danh sách ở Quản trị → Khách hàng.
  *  - GET /orders?phone= : các đơn khách này đã đặt (19/11/2026), bấm vào khách trong danh sách để xem.
  *  - POST /            : lưu khách không cần tạo đơn (16/12/2026); số đã có hồ sơ thì phải gửi `update: true`.
@@ -31,6 +33,10 @@ const PAGE = 30;
 router.get('/lookup', (req, res) => {
   const phone = phoneKey(req.query.phone);
   res.json({ profile: phone ? shapeProfile(db.prepare(`${SELECT} WHERE p.phone = ?`).get(phone)) : null });
+});
+
+router.get('/search', (req, res) => {
+  res.json({ results: searchCustomers(String(req.query.q || ''), { includeNoAddress: true }) });
 });
 
 const getProfile = (phone) => shapeProfile(db.prepare(`${SELECT} WHERE p.phone = ?`).get(phone));

@@ -16,6 +16,7 @@ export const DEFAULT_INVOICE = {
   bank_name: 'Vietcombank',
   bank_number: '1204372888',
   bank_holder: 'CTY CP LƯƠNG THỰC LÚA VÀNG CHÂU Á',
+  vat_percent: 5,
 };
 export const DEFAULT_QR = '/bank-qr.png';
 
@@ -36,6 +37,18 @@ export function invoiceHeader(info = DEFAULT_INVOICE) {
   };
 }
 export const INVOICE_HEADER = invoiceHeader();
+
+/**
+ * Thuế GTGT tách trên hoá đơn (25/12/2026). Giá bán đã gồm thuế, nên khách vẫn trả đúng tổng tiền; hoá đơn
+ * ghi thêm giá chưa thuế và tiền thuế. Khách buôn và khách công nợ có tên công ty không tách thuế (trả null).
+ */
+export function vatSplit(total, rate, exempt = false) {
+  const r = Number(rate);
+  if (exempt || !Number.isInteger(r) || r <= 0 || !(total > 0)) return null;
+  const before = Math.round((total * 100) / (100 + r));
+  return { rate: r, before, tax: total - before };
+}
+export const vatRate = (invoice) => (Number.isInteger(invoice?.vat_percent) ? invoice.vat_percent : DEFAULT_INVOICE.vat_percent);
 
 let storefrontPromise = null;
 /** Cài đặt cửa hàng (một lần mỗi lần mở trang): { invoice, bank_qr_url, notices, … }. */

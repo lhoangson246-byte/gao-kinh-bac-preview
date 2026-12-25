@@ -28,6 +28,7 @@ import wholesaleRoutes from './routes/wholesale.js';
 import inventoryRoutes from './routes/inventory.js';
 import priceRoutes from './routes/prices.js';
 import customerProfileRoutes from './routes/customer-profiles.js';
+import staffTaskRoutes from './routes/staff-tasks.js';
 import chatRoutes from './routes/chat.js';
 import { adminNews, publicNews } from './routes/news.js';
 import { publicSupport, staffSupport } from './routes/support.js';
@@ -154,6 +155,7 @@ app.use('/api/admin/inventory', inventoryRoutes);
 app.use('/api/admin/prices', priceRoutes);
 app.use('/api/admin/customer-profiles', customerProfileRoutes);
 app.use('/api/attendance', attendanceRoutes);
+app.use('/api/staff-tasks', staffTaskRoutes);
 app.use('/api/admin/support', staffSupport);
 app.use('/api/admin/documents', documentRoutes);
 // Bảng tin đứng trước /api/admin: nhân viên có quyền 'news.edit' vào được (bảng quyền của /api/admin chỉ cho chủ cửa hàng).

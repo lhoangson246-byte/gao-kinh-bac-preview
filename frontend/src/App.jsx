@@ -33,6 +33,7 @@ const DayClosing = lazy(() => import('./pages/DayClosing.jsx'));
 const Attendance = lazy(() => import('./pages/Attendance.jsx'));
 const Inventory = lazy(() => import('./pages/Inventory.jsx'));
 const SupportDesk = lazy(() => import('./components/SupportDesk.jsx'));
+const StaffTasks = lazy(() => import('./components/StaffTasks.jsx'));
 const PriceList = lazy(() => import('./pages/PriceList.jsx'));
 const Documents = lazy(() => import('./pages/Documents.jsx'));
 const NewsBuilder = lazy(() => import('./pages/NewsBuilder.jsx'));
@@ -79,7 +80,8 @@ export default function App() {
   const location = useLocation();
   const navigate = useNavigate();
   const { t } = useI18n();
-  const { can } = useAuth();
+  const { can, user } = useAuth();
+  const isStaff = user?.role === 'admin' || user?.role === 'staff';
   const isAdminArea = location.pathname.startsWith('/quan-tri');
 
   // Bấm vào thông báo đơn mới khi app đang mở: service worker nhờ app chuyển tới đúng đơn.
@@ -162,6 +164,8 @@ export default function App() {
         </PageLoadBoundary>
         {/* Cửa sổ chat với khách: có ở mọi trang quản trị, chỉ với tài khoản được cấp quyền "Chat với khách". */}
         {can('support.chat') && <Suspense fallback={null}><SupportDesk /></Suspense>}
+        {/* Ghi chú, hạn chót, việc cần làm (25/12/2026): góc trái dưới, mọi tài khoản nhân viên. */}
+        {isStaff && <Suspense fallback={null}><StaffTasks /></Suspense>}
       </main>
     );
   }

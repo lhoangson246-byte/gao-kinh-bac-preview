@@ -1,5 +1,6 @@
 import db from './db.js';
 import { MAP_ONLY_ADDRESS } from './map-link.js';
+import { clearCustomerSearchCache } from './customer-search.js';
 
 /**
  * Hồ sơ khách tự lưu (18/11/2026): mỗi số điện thoại một hồ sơ gồm tên, địa chỉ giao, định vị (link Google
@@ -15,6 +16,7 @@ const coordsUrl = (lat, lng) => (lat != null && lng != null ? `https://www.googl
 
 /** Gọi BÊN TRONG transaction tạo đơn. */
 export function rememberCustomer({ phone, name, address, mapUrl = null, lat = null, lng = null, orderId }) {
+  clearCustomerSearchCache();   // gợi ý khách ở form Tạo đơn thấy ngay khách / địa chỉ vừa đặt
   if (!phone) return;
   const realAddress = address && address !== PICKUP && address !== MAP_ONLY_ADDRESS ? address : null;
   const hasPin = !!mapUrl || (lat != null && lng != null);
@@ -45,6 +47,7 @@ export function rememberCustomer({ phone, name, address, mapUrl = null, lat = nu
  * Gọi BÊN TRONG transaction.
  */
 export function saveCustomer({ phone, name, address = null, mapUrl = null }) {
+  clearCustomerSearchCache();
   const before = db.prepare('SELECT * FROM customer_profiles WHERE phone = ?').get(phone);
   if (!before) {
     db.prepare("INSERT INTO customer_profiles (phone, full_name, address, map_url, order_count, updated_at) VALUES (?, ?, ?, ?, 0, datetime('now'))")

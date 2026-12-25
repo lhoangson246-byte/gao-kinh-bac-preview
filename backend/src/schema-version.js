@@ -1,2 +1,2 @@
 // Chỉ tăng khi thay đổi schema hoặc migration dữ liệu.
-export const SCHEMA_VERSION = 'schema:2026-12-24-v1';
+export const SCHEMA_VERSION = 'schema:2026-12-25-v1';

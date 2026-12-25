@@ -47,6 +47,7 @@
     "test:chat": "node test/chat.mjs",
     "test:news": "node test/news.mjs",
     "test:support": "node test/support.mjs",
+    "test:tasks": "node test/staff-tasks.mjs",
     "check:live": "node test/live-security.mjs"
   },
   "dependencies": {

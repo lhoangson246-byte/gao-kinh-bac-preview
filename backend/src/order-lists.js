@@ -1,4 +1,5 @@
 import db from './db.js';
+import { DEBT_COMPANY_SQL } from './tax-exempt.js';
 import { localDate } from './constants.js';
 import { ORDER_STATUSES } from './constants.js';
 import { distanceFromWarehouse } from './route-plan.js';
@@ -42,7 +43,8 @@ export function listAdminOrders({ status, from = null, to = null, limit = 30, of
   const args = [...(status ? [status] : []), ...rangeArgs, limit, offset];
   const page = `SELECT id FROM orders ${clause} ORDER BY id DESC LIMIT ? OFFSET ?`;
   const rows = db.prepare(`SELECT o.*, u.email AS user_email, u.full_name AS user_name, s.full_name AS shipper_name,
-           w.code AS wholesale_code, w.company AS wholesale_company, tc.full_name AS transfer_confirmed_name
+           w.code AS wholesale_code, w.company AS wholesale_company, tc.full_name AS transfer_confirmed_name,
+           ${DEBT_COMPANY_SQL} AS debt_company
     FROM orders o JOIN users u ON u.id = o.user_id LEFT JOIN users s ON s.id = o.shipper_id
     LEFT JOIN users tc ON tc.id = o.transfer_confirmed_by
     LEFT JOIN wholesale_customers w ON w.id = o.wholesale_customer_id

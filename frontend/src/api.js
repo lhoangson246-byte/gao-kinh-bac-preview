@@ -195,6 +195,11 @@ export const api = {
   adminUpdateStaff: (id, body) => request(`/admin/staff/${id}`, { method: 'PUT', auth: true, body }),
   adminLockStaff: (id, isLocked) => request(`/admin/staff/${id}/lock`, { method: 'PATCH', auth: true, body: { is_locked: isLocked } }),
   adminResetStaffPassword: (id, password) => request(`/admin/staff/${id}/reset-password`, { method: 'POST', auth: true, body: { password } }),
+  /** Việc cần làm của nhân viên (khung góc màn hình quản trị). */
+  staffTasks: () => request('/staff-tasks', { auth: true }),
+  staffTaskCreate: (body) => request('/staff-tasks', { method: 'POST', auth: true, body }),
+  staffTaskUpdate: (id, body) => request(`/staff-tasks/${id}`, { method: 'PATCH', auth: true, body }),
+  staffTaskDelete: (id) => request(`/staff-tasks/${id}`, { method: 'DELETE', auth: true }),
   adminShippers: () => request('/admin/shippers', { auth: true }),
   adminCreateOrder: (body) => request('/admin/orders', { method: 'POST', auth: true, body }),
   adminWholesaleList: ({ all = false } = {}) => request(`/admin/wholesale${all ? '?all=1' : ''}`, { auth: true }),
@@ -249,6 +254,7 @@ export const api = {
   attendanceSync: (month) => request('/attendance/sync', { method: 'POST', body: { month }, auth: true }),
   /** Hồ sơ khách tự lưu theo số điện thoại. */
   customerProfileLookup: (phone, signal) => request(`/admin/customer-profiles/lookup?${new URLSearchParams({ phone })}`, { auth: true, signal }),
+  customerSearch: (q, signal) => request(`/admin/customer-profiles/search?${new URLSearchParams({ q })}`, { auth: true, signal }),
   /** Lưu khách không cần tạo đơn; số đã có hồ sơ thì phải gửi update: true. */
   customerProfileSave: (body) => request('/admin/customer-profiles', { method: 'POST', auth: true, body }),
   customerProfiles: ({ q = '', offset = 0 } = {}) => request(`/admin/customer-profiles?${new URLSearchParams({ ...(q ? { q } : {}), ...(offset ? { offset } : {}) })}`, { auth: true }),

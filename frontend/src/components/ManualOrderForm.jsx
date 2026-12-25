@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { api, DELIVERY_SLOTS, DELIVERY_SLOT_LABEL, formatDateTime, formatVND, isPhone, normalizePhone, pastedMapLink, shippingFeeFor } from '../api';
 import { foldText } from './WholesaleManager.jsx';
 import WholesaleCustomerForm from './WholesaleCustomerForm.jsx';
@@ -19,6 +19,7 @@ const EMPTY_LINE = { product_id: '', quantity: 1, price: '' };
  *    có quyền quản lý khách buôn thêm / sửa khách ngay tại đây (định vị, gạo hay đặt, giá cố định).
  *  - Ô định vị: dán link Google Maps khách gửi để nhân viên giao hàng bấm chỉ đường.
  * Đơn được xác nhận ngay. Nút "Lưu khách mới" (16/12/2026) chỉ lưu tên, số điện thoại, địa chỉ, định vị, không tạo đơn.
+ * Gõ họ tên hoặc vài số điện thoại là hiện khách đã có kèm địa chỉ đã giao (25/12/2026); bấm là điền sẵn.
  */
 export default function ManualOrderForm({ shippers, onCreated, onClose }) {
   const [form, setForm] = useState(EMPTY);
@@ -82,6 +83,85 @@ export default function ManualOrderForm({ shippers, onCreated, onClose }) {
     }, 300);
     return () => { window.clearTimeout(timer); controller.abort(); };
   }, [form.phone, wholesale]);   // eslint-disable-line react-hooks/exhaustive-deps
+  // Gợi ý khách khi gõ (25/12/2026): họ tên (kể cả họ tên đăng ký tài khoản web) hoặc vài số điện thoại.
+  // Nguồn: hồ sơ khách, tài khoản khách, địa chỉ các đơn trước, sổ địa chỉ, khách buôn (máy chủ gộp trùng).
+  const [suggest, setSuggest] = useState({ field: '', results: [], active: 0 });
+  const [knownAddresses, setKnownAddresses] = useState([]);   // các địa chỉ đã giao cho số điện thoại này
+  const typing = useRef('');                                   // ô khách đang gõ: 'name' | 'phone'
+  const query = typing.current === 'phone' ? form.phone.trim() : typing.current === 'name' ? form.receiver_name.trim() : '';
+  useEffect(() => {
+    const field = typing.current;
+    const enough = field === 'phone' ? query.replace(/\D/g, '').length >= 3 : query.length >= 2;
+    if (wholesale || !field || !enough) { setSuggest((cur) => (cur.results.length ? { field: '', results: [], active: 0 } : cur)); return undefined; }
+    const controller = new AbortController();
+    const timer = window.setTimeout(() => {
+      api.customerSearch(query, controller.signal)
+        .then(({ results }) => setSuggest({ field, results: results || [], active: 0 }))
+        .catch(() => {});
+    }, 250);
+    return () => { window.clearTimeout(timer); controller.abort(); };
+  }, [query, wholesale]);
+  // Đủ số điện thoại: lấy các địa chỉ từng giao cho số này để bấm chọn nhanh.
+  useEffect(() => {
+    const phone = normalizePhone(form.phone);
+    if (wholesale || !isPhone(form.phone)) { setKnownAddresses([]); return undefined; }
+    const controller = new AbortController();
+    api.customerSearch(phone, controller.signal).then(({ results }) => {
+      const seen = new Set();
+      setKnownAddresses((results || []).filter((r) => r.address && normalizePhone(r.phone) === phone && !seen.has(r.address) && seen.add(r.address)));
+    }).catch(() => {});
+    return () => controller.abort();
+  }, [form.phone, wholesale]);   // eslint-disable-line react-hooks/exhaustive-deps
+  const closeSuggest = () => { typing.current = ''; setSuggest({ field: '', results: [], active: 0 }); };
+  const typeField = (field, value) => { typing.current = field; set(field === 'name' ? 'receiver_name' : 'phone', value); };
+  const pickSuggestion = async (row) => {
+    closeSuggest();
+    if (row.kind === 'wholesale') {
+      // Khách buôn: chuyển sang đơn khách buôn để lấy giá riêng.
+      switchKind('wholesale');
+      try {
+        const list = wsList || (await api.adminWholesaleList()).customers;
+        setWsList(list);
+        const found = list.find((c) => c.code === row.code);
+        if (found) await chooseCustomer(found);
+      } catch (err) { setErrors({ form: err.message }); }
+      return;
+    }
+    setProfileFilled(normalizePhone(row.phone));
+    setForm((cur) => ({
+      ...cur, receiver_name: row.name || row.alt_name || cur.receiver_name, phone: row.phone,
+      ...(row.address ? { home_delivery: true, address: row.address, map_url: row.map_url || '' } : {}),
+    }));
+    setMapFromAddress(false);
+    setErrors({});
+  };
+  const suggestKeys = (event) => {
+    const { results, active } = suggest;
+    if (!results.length) return;
+    if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+      event.preventDefault();
+      const step = event.key === 'ArrowDown' ? 1 : -1;
+      setSuggest((cur) => ({ ...cur, active: (cur.active + step + cur.results.length) % cur.results.length }));
+    } else if (event.key === 'Enter') { event.preventDefault(); pickSuggestion(results[active]); }
+    else if (event.key === 'Escape') closeSuggest();
+  };
+  const suggestList = (field) => suggest.field === field && suggest.results.length > 0 && (
+    <ul className="ws-options cust-suggest" id={`goi-y-${field}`} role="listbox" aria-label="Khách đã có">
+      {suggest.results.map((r, i) => (
+        <li key={`${r.phone}|${r.address}|${i}`} role="option" aria-selected={i === suggest.active}>
+          <button type="button" className={i === suggest.active ? 'active' : ''} onMouseDown={(e) => e.preventDefault()} onClick={() => pickSuggestion(r)}>
+            <span><b>{r.name || r.alt_name || 'Chưa có tên'}</b> · {r.phone}
+              {r.kind === 'wholesale' && <em className="cust-tag">Khách buôn {r.code}</em>}
+              {r.kind === 'account' && <em className="cust-tag">Tài khoản web</em>}</span>
+            <small>{r.address || 'Chưa có địa chỉ'}{r.alt_name && r.name && r.alt_name !== r.name ? ` · tên khác: ${r.alt_name}` : ''}
+              {r.order_count ? ` · ${r.order_count} đơn` : ''}{r.map_url ? ' · có định vị' : ''}</small>
+          </button>
+        </li>
+      ))}
+    </ul>
+  );
+  const otherAddresses = knownAddresses.filter((r) => r.address !== form.address.trim());
+
   const useProfile = () => setForm((cur) => ({
     ...cur, receiver_name: profile.full_name || cur.receiver_name, address: profile.address || cur.address, map_url: profile.location || '',
   }));
@@ -334,12 +414,19 @@ export default function ManualOrderForm({ shippers, onCreated, onClose }) {
       {errors.warehouse && <p className="alert error" role="alert">{errors.warehouse}</p>}
 
       <div className="about-admin-row">
-        <label>{wholesale ? 'Người nhận hàng' : 'Họ tên khách'}
-          <input className="input" value={form.receiver_name} maxLength={120} onChange={(e) => set('receiver_name', e.target.value)} aria-invalid={!!errors.receiver_name} />
+        <label className="suggest-field">{wholesale ? 'Người nhận hàng' : 'Họ tên khách'}
+          <input className="input" value={form.receiver_name} maxLength={120} autoComplete="off" aria-invalid={!!errors.receiver_name}
+                 placeholder={wholesale ? '' : 'Gõ tên để tìm khách đã có (cả tên đăng ký tài khoản)'}
+                 role={wholesale ? undefined : 'combobox'} aria-expanded={suggest.field === 'name' && suggest.results.length > 0} aria-controls="goi-y-name"
+                 onChange={(e) => typeField('name', e.target.value)} onKeyDown={suggestKeys} onBlur={closeSuggest} />
+          {suggestList('name')}
           {errors.receiver_name && <small className="err">{errors.receiver_name}</small>}
         </label>
-        <label>Số điện thoại
-          <input className="input" type="tel" inputMode="tel" value={form.phone} onChange={(e) => set('phone', e.target.value)} placeholder="0912345678" aria-invalid={!!errors.phone} />
+        <label className="suggest-field">Số điện thoại
+          <input className="input" type="tel" inputMode="tel" value={form.phone} autoComplete="off" placeholder="0912345678 — gõ vài số để tìm" aria-invalid={!!errors.phone}
+                 role={wholesale ? undefined : 'combobox'} aria-expanded={suggest.field === 'phone' && suggest.results.length > 0} aria-controls="goi-y-phone"
+                 onChange={(e) => typeField('phone', e.target.value)} onKeyDown={suggestKeys} onBlur={closeSuggest} />
+          {suggestList('phone')}
           {errors.phone && <small className="err">{errors.phone}</small>}
         </label>
       </div>
@@ -366,6 +453,16 @@ export default function ManualOrderForm({ shippers, onCreated, onClose }) {
           {errors.address ? <small className="err">{errors.address}</small>
             : !form.address.trim() && pastedMapLink(form.map_url) && <small className="field-help">Chưa gõ địa chỉ: đơn sẽ ghi "Giao theo định vị Google Maps".</small>}
         </label>
+      )}
+      {form.home_delivery && otherAddresses.length > 0 && (
+        <div className="known-addresses" aria-label="Địa chỉ đã giao cho số này">
+          <span>{form.address.trim() ? 'Địa chỉ khác đã giao:' : 'Địa chỉ đã giao:'}</span>
+          {otherAddresses.map((r) => (
+            <button key={r.address} type="button" onClick={() => { setForm((cur) => ({ ...cur, address: r.address, map_url: r.map_url || '' })); setMapFromAddress(false); }}>
+              📍 {r.address}{r.map_url ? ' · có định vị' : ''}
+            </button>
+          ))}
+        </div>
       )}
       {form.home_delivery && <MapLinkField value={form.map_url} onChange={(v) => { set('map_url', v); setMapFromAddress(false); }} error={errors.map_url} fromAddress={mapFromAddress} />}
 

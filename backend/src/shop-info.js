@@ -15,7 +15,12 @@ export const DEFAULT_INVOICE = {
   bank_name: 'Vietcombank',
   bank_number: '1204372888',
   bank_holder: 'CTY CP LƯƠNG THỰC LÚA VÀNG CHÂU Á',
+  // Thuế GTGT tách trên hoá đơn (25/12/2026): giá bán đã gồm thuế, hoá đơn ghi giá chưa thuế + tiền thuế.
+  // Khách buôn và khách công nợ có tên công ty không tách thuế. 0 = tắt.
+  vat_percent: 5,
 };
+export const VAT_MAX = 10;
+const isVat = (v) => Number.isInteger(v) && v >= 0 && v <= VAT_MAX;
 const INVOICE_LIMITS = { company: 120, company_short: 120, tax_code: 30, address1: 200, address2: 200, phones: 120, bank_name: 60, bank_number: 30, bank_holder: 120 };
 const REQUIRED = ['company', 'address1', 'phones', 'bank_name', 'bank_number', 'bank_holder'];
 const LABELS = {
@@ -30,6 +35,7 @@ export function parseInvoice(raw) {
   for (const key of Object.keys(INVOICE_LIMITS)) {
     if (typeof stored[key] === 'string' && (stored[key].trim() || !REQUIRED.includes(key))) out[key] = stored[key].slice(0, INVOICE_LIMITS[key]);
   }
+  if (isVat(stored.vat_percent)) out.vat_percent = stored.vat_percent;
   return out;
 }
 
@@ -42,6 +48,11 @@ export function readInvoiceInput(body) {
     const value = cleanText(body?.[key], max) || '';
     if (REQUIRED.includes(key) && !value) errors[key] = `Nhập ${LABELS[key].toLowerCase()}.`;
     out[key] = value;
+  }
+  // Trang quản trị bản cũ không gửi ô thuế: giữ mặc định.
+  if (body?.vat_percent !== undefined) {
+    if (isVat(body.vat_percent)) out.vat_percent = body.vat_percent;
+    else errors.vat_percent = `Thuế GTGT là số nguyên từ 0 đến ${VAT_MAX}.`;
   }
   if (out.tax_code && !/^[0-9 -]{10,16}$/.test(out.tax_code)) errors.tax_code = 'Mã số thuế gồm 10 hoặc 13 chữ số.';
   if (out.bank_number && !/^[0-9 .-]{6,30}$/.test(out.bank_number)) errors.bank_number = 'Số tài khoản chỉ gồm chữ số (có thể có dấu cách).';

@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { formatVND, DELIVERY_SLOT_LABEL, deliveryDateLabel, parseServerTime } from '../api';
-import { DEFAULT_QR, INVOICE_HEADER, invoiceHeader, loadShopSettings } from '../shopInfo.js';
+import { DEFAULT_QR, INVOICE_HEADER, invoiceHeader, loadShopSettings, vatRate, vatSplit } from '../shopInfo.js';
 
 export { INVOICE_HEADER };
 // Đầu hoá đơn (tên công ty, địa chỉ, số tài khoản, số điện thoại) lấy từ Quản trị → CẬP NHẬT (20/11/2026).
@@ -43,8 +43,10 @@ function vnDateTime(value) {
   return `${pad(vn.getUTCDate())}/${pad(vn.getUTCMonth() + 1)}/${vn.getUTCFullYear()} ${pad(vn.getUTCHours())}:${pad(vn.getUTCMinutes())}:${pad(vn.getUTCSeconds())}`;
 }
 
-function Sheet({ order, qr, header }) {
+function Sheet({ order, qr, header, vat }) {
   const paid = order.payment_method === 'bank' && !!order.transfer_confirmed_at;
+  // Khách buôn, khách công nợ có tên công ty: không tách thuế.
+  const split = vatSplit(order.total, vat, !!(order.wholesale_customer_id || order.wholesale_company || order.debt_company));
   const discount = order.discount || 0;
   const subtotal = order.subtotal || order.total + discount - (order.shipping_fee || 0);
   return (
@@ -91,7 +93,9 @@ function Sheet({ order, qr, header }) {
           {(discount > 0 || order.shipping_fee > 0) && <p><span>Tiền hàng</span><b>{formatVND(subtotal)}</b></p>}
           {order.shipping_fee > 0 && <p><span>Phí giao hàng</span><b>{formatVND(order.shipping_fee)}</b></p>}
           {discount > 0 && <p><span>Giảm giá</span><b>− {formatVND(discount)}</b></p>}
-          <p className="grand"><span>Tổng tiền</span><b>{formatVND(order.total)}</b></p>
+          {split && <p className="vat"><span>Giá chưa thuế GTGT</span><b>{formatVND(split.before)}</b></p>}
+          {split && <p className="vat"><span>Thuế GTGT ({split.rate}%)</span><b>{formatVND(split.tax)}</b></p>}
+          <p className="grand"><span>{split ? 'Tổng tiền (đã gồm thuế)' : 'Tổng tiền'}</span><b>{formatVND(order.total)}</b></p>
           <p className="pay">{paid ? 'Đã thanh toán chuyển khoản' : order.payment_method === 'bank' ? 'Khách chọn chuyển khoản' : `Thu khi giao hàng: ${formatVND(order.total)}`}</p>
         </div>
       </div>
@@ -108,6 +112,7 @@ function Sheet({ order, qr, header }) {
 export default function OrderPrint({ orders, onDone }) {
   const [qr, setQr] = useState(null);
   const [header, setHeader] = useState(INVOICE_HEADER);
+  const [vat, setVat] = useState(0);
   const rootRef = useRef(null);
   const done = useRef(onDone);
   done.current = onDone;
@@ -118,6 +123,7 @@ export default function OrderPrint({ orders, onDone }) {
     loadShopSettings({ fresh: true }).then((s) => {
       if (!alive) return;
       setHeader(invoiceHeader(s.invoice));
+      setVat(vatRate(s.invoice));
       setQr(s.bank_qr_url || DEFAULT_QR);
     });
     return () => { alive = false; };
@@ -158,7 +164,7 @@ export default function OrderPrint({ orders, onDone }) {
   if (!qr) return null;
   return createPortal(
     <div className="order-print-root" aria-hidden="true" ref={rootRef}>
-      {orders.map((order) => <Sheet key={order.id} order={order} qr={qr} header={header} />)}
+      {orders.map((order) => <Sheet key={order.id} order={order} qr={qr} header={header} vat={vat} />)}
     </div>,
     document.body,
   );

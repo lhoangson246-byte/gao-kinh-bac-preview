@@ -201,6 +201,7 @@ add('admin', 'PUT', /^\/settings\/business\/?$/, obj({
   invoice: obj({
     company: z.string().max(200), company_short: z.string().max(200).optional(), tax_code: z.string().max(60).optional(), address1: z.string().max(300), address2: z.string().max(300).optional(),
     phones: z.string().max(200), bank_name: z.string().max(100), bank_number: z.string().max(40), bank_holder: z.string().max(200),
+    vat_percent: z.number().int().min(0).max(10).optional(),
   }).optional(),
   notices: z.array(obj({
     kind: z.enum(['holiday', 'maintenance']), title: z.string().max(200).optional(), start: z.string().max(10), end: z.string().max(10),
@@ -401,6 +402,15 @@ add('attendance', 'PUT', /^\/mark\/?$/, obj({
   units: z.union([z.literal(1), z.literal(0.5), z.literal(0), z.null()]), note: optionalText(300), only_empty: flag.optional(),
 }));
 add('customer-profiles', 'GET', /^\/lookup\/?$/, empty, obj({ phone: z.string().max(20) }));
+// Việc cần làm của nhân viên (25/12/2026). Hạn chót theo giờ Việt Nam: YYYY-MM-DD hoặc YYYY-MM-DDTHH:MM.
+const taskDue = z.string().regex(/^\d{4}-\d{2}-\d{2}(T\d{2}:\d{2})?$/).or(z.literal('')).nullable().optional();
+add('staff-tasks', 'GET', /^\/?$/);
+add('staff-tasks', 'POST', /^\/?$/, obj({ title: text(200), note: optionalText(1000), due_at: taskDue, assignee_id: id.nullable().optional() }));
+add('staff-tasks', 'PATCH', /^\/\d+\/?$/, obj({
+  title: text(200).optional(), note: optionalText(1000), due_at: taskDue, assignee_id: id.nullable().optional(), done: z.boolean().optional(),
+}));
+add('staff-tasks', 'DELETE', /^\/\d+\/?$/);
+add('customer-profiles', 'GET', /^\/search\/?$/, empty, obj({ q: z.string().max(80) }));
 add('customer-profiles', 'GET', /^\/orders\/?$/, empty, obj({ phone: z.string().max(20) }));
 // Lưu khách không cần tạo đơn (16/12/2026); `update` = đồng ý sửa hồ sơ đã có.
 add('customer-profiles', 'POST', /^\/?$/, obj({

@@ -16,6 +16,7 @@ import { promoGiftFor } from '../promotions.js';
 import { loyaltyProfile, onlineAccount } from '../loyalty.js';
 import { attachItems } from '../order-lists.js';
 import { STORE, moveStock } from '../inventory.js';
+import { debtCompanyFor } from '../tax-exempt.js';
 
 const router = Router();
 
@@ -36,7 +37,8 @@ const getItems = db.prepare(
 
 function withItems(invoice) {
   if (!invoice) return null;
-  return { ...invoice, items: getItems.all(invoice.id) };
+  // Khách công nợ có tên công ty: hoá đơn in không tách thuế GTGT.
+  return { ...invoice, items: getItems.all(invoice.id), debt_company: debtCompanyFor(invoice.customer_phone) };
 }
 
 /* ------------------------------------------------------------------ *
@@ -530,6 +532,7 @@ router.get('/invoices', (req, res, next) => {
     const items = db.prepare(`SELECT * FROM retail_invoice_items WHERE invoice_id IN
       (SELECT id FROM retail_invoices ${clause} ORDER BY id DESC LIMIT ? OFFSET ?)
       ORDER BY invoice_id, id`).all(...params, limit, offset);
+      for (const inv of invoices) inv.debt_company = debtCompanyFor(inv.customer_phone);
       return { invoices: attachItems(invoices, items, 'invoice_id'), total, limit, offset };
     })();
     res.json(result);

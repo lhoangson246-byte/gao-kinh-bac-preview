@@ -1780,5 +1780,22 @@ if (!db.prepare('SELECT 1 FROM app_migrations WHERE name = ?').get(deleteTestOrd
     );
   `);
 
+  // 25/12/2026: ghi chú, hạn chót và việc cần làm của nhân viên (khung góc màn hình trang quản trị).
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS staff_tasks (
+      id          INTEGER PRIMARY KEY AUTOINCREMENT,
+      title       TEXT NOT NULL,
+      note        TEXT,
+      due_at      TEXT,
+      assignee_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
+      created_by  INTEGER REFERENCES users(id) ON DELETE SET NULL,
+      done_at     TEXT,
+      done_by     INTEGER REFERENCES users(id) ON DELETE SET NULL,
+      created_at  TEXT NOT NULL DEFAULT (datetime('now')),
+      updated_at  TEXT NOT NULL DEFAULT (datetime('now'))
+    );
+    CREATE INDEX IF NOT EXISTS idx_staff_tasks_open ON staff_tasks (done_at, due_at);
+  `);
+
   db.prepare('INSERT OR IGNORE INTO app_migrations (name) VALUES (?)').run(SCHEMA_VERSION);
 }
