@@ -838,3 +838,57 @@ tr.ws-open td { background: var(--green-100); }
   .tasks-panel { left: 0; right: 0; bottom: 0; width: auto; max-height: min(86dvh, 640px); padding-bottom: env(safe-area-inset-bottom, 0px); border-radius: 16px 16px 0 0; }
 }
 @media print { .tasks-launch, .tasks-panel { display: none; } }
+
+/* Bản đồ đường phố thật, dùng như Google Maps (02/01/2027) */
+.dispatch-map-wrap { container-type: inline-size; min-height: 580px; }
+.dispatch-map-wrap:fullscreen, .dispatch-map-wrap.maplibregl-pseudo-fullscreen { border: 0; border-radius: 0; }
+.street-map { width: 100%; height: 100%; }
+/* Ghim nằm gọn trong lớp bản đồ, không đè lên nút phóng to / dòng ghi nguồn. */
+.street-map .maplibregl-canvas-container { isolation: isolate; }
+.street-map .maplibregl-ctrl-top-left { top: 56px; }
+.gm-layer { font-family: var(--font-sans); line-height: 1.35; }
+.street-map.far .dpin:not(.active, :hover, :focus-visible) .dpin-label, .street-map.far .dship:not(.active, :hover, :focus-visible) .dship-name { display: none; }
+.street-map .maplibregl-ctrl-group button { width: 38px; height: 38px; }
+.street-map .street-fit { color: #333; font: 800 .7rem/1.1 var(--font-sans); }
+.dpin.place .dpin-label { border-color: #1a73e8; color: #174ea6; }
+/* Ghim kho: mũi nhọn chạm đúng vị trí kho; shipper chưa có vị trí thật đứng trong ghim kho. */
+.dwh { display: flex; align-items: center; gap: 7px; transform: translate(-50%, calc(-100% - 7px)); }
+.street-map.far .dwh b { display: none; }
+.dwh::after { content: ''; position: absolute; left: 50%; bottom: -7px; margin-left: -7px; border: 7px solid transparent; border-top-color: #1f3b22; border-bottom: 0; }
+.dwh-crew { display: flex; flex-wrap: wrap; gap: 6px; max-width: 140px; padding: 3px 3px 0 0; }
+.dship-avatar.tiny { width: 30px; height: 30px; padding: 0; border-width: 2px; font-family: inherit; font-size: .68rem; cursor: pointer; }
+.dship-avatar.tiny .dship-badge { top: -6px; right: -6px; width: 16px; height: 16px; border-width: 1px; font-size: .56rem; }
+.dship-avatar.tiny.active { outline: 3px solid #f1b52a; }
+.map-search { position: absolute; top: 10px; left: 10px; z-index: 55; width: min(340px, calc(100% - 20px)); }
+.map-search-box { display: flex; border-radius: 10px; background: #fff; box-shadow: 0 2px 8px rgba(0, 0, 0, .28); }
+.map-search-box:focus-within { outline: 2px solid #2f6b3a; }
+.map-search-box input { flex: 1; min-width: 0; height: 44px; padding: 0 4px 0 12px; border: 0; background: none; color: inherit; font-size: 1rem; outline: none; }
+.map-search-box button { flex: none; width: 46px; border: 0; background: none; font-size: 1.05rem; cursor: pointer; }
+.map-search ul, .map-search-note { margin: 6px 0 0; border-radius: 10px; background: #fff; box-shadow: 0 2px 8px rgba(0, 0, 0, .28); font-size: .88rem; }
+.map-search ul { max-height: 300px; padding: 4px; overflow: auto; list-style: none; }
+.map-search-note { padding: 9px 12px; }
+.map-search li button { display: block; width: 100%; padding: 9px 10px; border: 0; border-radius: 8px; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.map-search li button:hover, .map-search li button:focus-visible { background: #eef4ea; }
+.map-search li small { display: block; color: var(--muted); font-size: .8rem; }
+.dispatch-way { margin: 8px 0; padding: 8px 10px; border-radius: 10px; background: #eef4fd; }
+.dispatch-way p { margin: 0; }
+.dispatch-links { display: flex; flex-wrap: wrap; gap: 4px 16px; }
+.dispatch-way p + .dispatch-links { margin-top: 6px; }
+.dispatch-pick { position: absolute; top: 10px; right: 10px; z-index: 60; display: grid; gap: 4px; width: min(340px, calc(100% - 20px)); padding: 12px 14px; border-radius: 12px; background: #fff; box-shadow: 0 6px 24px rgba(0, 0, 0, .26); font-size: .88rem; }
+.dispatch-pick small { color: var(--muted); }
+[data-picking] .gm-layer { opacity: .45; pointer-events: none; }
+/* Nút trong bảng thông tin đủ to để bấm bằng ngón tay. */
+.dispatch-info-close { top: 2px; right: 4px; width: 40px; height: 40px; }
+.dispatch-info .link-button, .dispatch-links a { padding: 6px 0; }
+/* Bảng thông tin mở ở bên phải thì ô tìm kiếm và dòng ghi nguồn bản đồ thu lại cho khỏi bị che. */
+@container (min-width: 560px) {
+  [data-panel] .map-search { width: min(340px, calc(100% - 370px)); }
+  [data-panel] .maplibregl-ctrl-bottom-left { max-width: calc(100% - 360px); }
+}
+/* Bản đồ hẹp (điện thoại): bảng thông tin trượt từ dưới lên như Google Maps; lúc đó phóng to bằng hai ngón tay. */
+@container (max-width: 559px) {
+  .dispatch-info, .dispatch-pick { top: auto; right: 0; bottom: 0; left: 0; width: auto; border-radius: 14px 14px 0 0; }
+  .dispatch-info { max-height: 52%; }
+  [data-panel] .maplibregl-ctrl-group:has(.maplibregl-ctrl-zoom-in) { display: none; }
+}
+@media (max-width: 980px) { .dispatch-map-wrap { min-height: max(440px, 64vh); } }

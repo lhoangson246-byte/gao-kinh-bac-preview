@@ -340,13 +340,15 @@ router.patch('/orders/:id/shipper', async (req, res, next) => {
 
 /* ---------- Gom đơn và lộ trình giao từ Kho Bồ Sơn (20/11/2026) ---------- */
 const ROUTE_COLUMNS = `o.id, o.code, o.status, o.receiver_name, o.phone, o.address, o.delivery_slot, o.created_at, o.total,
-  o.delivery_lat, o.delivery_lng, o.map_url, o.geo_lat, o.geo_lng, o.geo_source, o.geo_checked_at, o.fulfillment,
+  o.delivery_lat, o.delivery_lng, o.map_url, o.geo_lat, o.geo_lng, o.geo_source, o.geo_label, o.geo_checked_at, o.fulfillment,
   o.shipper_id, s.full_name AS shipper_name`;
+/** Vị trí của đơn lấy từ đâu: 'map' nhân viên đặt / link Google Maps, 'pin' khách ghim, 'profile' khách quen, 'address' tự dò (gần đúng). */
+const pointSource = (o) => (o.geo_source === 'map' ? 'map' : o.delivery_lat != null ? 'pin' : o.geo_source || (o.map_url && orderPoint(o) ? 'map' : null));
 const routeBrief = (o) => ({
   id: o.id, code: o.code, status: o.status, receiver_name: o.receiver_name, phone: o.phone, address: o.address,
   delivery_slot: o.delivery_slot || null, delivery_day: deliveryDay(o.created_at, o.delivery_slot), total: o.total,
   shipper_id: o.shipper_id || null, shipper_name: o.shipper_name || null, map_url: o.map_url || null,
-  distance_km: distanceFromWarehouse(o), located: !!orderPoint(o), geo_source: o.delivery_lat != null ? 'pin' : o.geo_source || (o.map_url && orderPoint(o) ? 'map' : null),
+  distance_km: distanceFromWarehouse(o), located: !!orderPoint(o), geo_source: pointSource(o),
 });
 /** Lộ trình của một nhóm đơn: đơn theo thứ tự đi, kèm quãng từng chặng. */
 function routeOf(list, options) {
@@ -415,7 +417,7 @@ router.get('/routes', async (req, res, next) => {
  *    đã huỷ), kèm toạ độ, tên hiện trên bản đồ (tên công ty nếu là khách buôn), hàng hoá, người giao;
  *  - shippers: mọi nhân viên giao đang làm, trạng thái delivering (có đơn đang giao) / done (hôm nay đã giao
  *    xong hết) / idle (chưa bắt đầu), lộ trình hiện tại; `location` là vị trí thật gửi từ điện thoại nhân viên
- *    giao — CHƯA có nguồn dữ liệu này nên luôn null, giao diện tự mô phỏng chuyển động theo lộ trình.
+ *    giao trong 10 phút gần nhất, chưa có thì null.
  */
 router.get('/dispatch', async (req, res, next) => {
   try {
@@ -468,6 +470,7 @@ router.get('/dispatch', async (req, res, next) => {
           delivery_slot: o.delivery_slot || null, delivery_day: deliveryDay(o.created_at, o.delivery_slot), total: o.total,
           payment_method: o.payment_method, shipper_id: o.shipper_id || null, shipper_name: o.shipper_name || null,
           lat: p?.lat ?? null, lng: p?.lng ?? null, located: !!p, distance_km: distanceFromWarehouse(o), map_url: o.map_url || null,
+          geo_source: pointSource(o), geo_label: o.geo_label || null,
           shipping_at: o.shipping_at || null,
           items: items.filter((i) => i.order_id === o.id).map(({ product_name, quantity, unit }) => ({ product_name, quantity, unit })),
         };
@@ -553,7 +556,7 @@ router.patch('/orders/:id/location', async (req, res, next) => {
     db.prepare("UPDATE orders SET map_url = ?, geo_lat = ?, geo_lng = ?, geo_source = ?, geo_label = NULL, geo_checked_at = datetime('now') WHERE id = ?")
       .run(map.url, found?.lat ?? null, found?.lng ?? null, found ? 'map' : null, orderId);
     writeAdminAudit(req, { action: 'order_location', entityType: 'order', entityId: orderId, before: { map_url: order.map_url }, after: { map_url: map.url } });
-    const row = db.prepare('SELECT id, map_url, delivery_lat, delivery_lng, geo_lat, geo_lng FROM orders WHERE id = ?').get(orderId);
+    const row = db.prepare('SELECT id, map_url, delivery_lat, delivery_lng, geo_lat, geo_lng, geo_source FROM orders WHERE id = ?').get(orderId);
     res.json({ order: { id: orderId, map_url: row.map_url, distance_km: distanceFromWarehouse(row), located: !!orderPoint(row) } });
   } catch (err) {
     next(err);

@@ -120,8 +120,25 @@ try {
     && (await call('/delivery/location', { method: 'POST', token: shipper, body: { latitude: '21.1', longitude: 106 } })).status === 400);
   check('Kế toán / khách không gửi vị trí giao hàng được (403)', (await call('/delivery/location', { method: 'POST', token: accountant, body: { latitude: 21.1, longitude: 106 } })).status === 403);
   const stopped = await call('/delivery/location', { method: 'DELETE', token: shipper });
-  check('Tắt chia sẻ vị trí → bản đồ quay về mô phỏng (location null)', stopped.status === 200
+  check('Tắt chia sẻ vị trí → bản đồ không còn vị trí thật (location null)', stopped.status === 200
     && (await call('/admin/dispatch', { token: accountant })).data.shippers.find((s) => s.id === shipperId)?.location === null);
+  // Nguồn của vị trí, và nhân viên sửa vị trí khách đã ghim (02/01/2027)
+  const source = async (id) => { const o = (await call('/admin/dispatch', { token: owner })).data.orders.find((x) => x.id === id); return { lat: o?.lat, lng: o?.lng, source: o?.geo_source, label: o?.geo_label }; };
+  const pinned = (await call('/orders/guest', { method: 'POST', body: {
+    receiver_name: 'Khách Ghim', phone: `09${suffix}99`.slice(0, 10), address: 'Số 9 Lê Thái Tổ, Võ Cường, Bắc Ninh', delivery_area: 'bac-ninh', payment_method: 'cod',
+    latitude: 21.19, longitude: 106.08, items: [{ product_id: product.id, quantity: 1 }],
+  } })).data.order;
+  await call(`/admin/orders/${pinned?.id}/status`, { method: 'PATCH', token: owner, body: { status: 'confirmed' } });
+  const before = await source(pinned?.id);
+  check('Đơn khách tự ghim: bản đồ dùng đúng vị trí khách ghim, nguồn "pin"', before.lat === 21.19 && before.lng === 106.08 && before.source === 'pin', short({ pinned, before }));
+  const fixed = await call(`/admin/orders/${pinned?.id}/location`, { method: 'PATCH', token: owner, body: { map_url: '21.1695, 106.0585' } });
+  const moved = await source(pinned?.id);
+  check('Nhân viên sửa vị trí thì bản đồ theo vị trí đã sửa, không theo ghim cũ của khách', fixed.status === 200 && moved.lat === 21.1695 && moved.lng === 106.0585 && moved.source === 'map'
+    && Math.abs(fixed.data.order.distance_km - Math.round(hv(KHO, { lat: 21.1695, lng: 106.0585 }) * 10) / 10) < 0.01, short({ fixed: fixed.data, moved }));
+  await call(`/admin/orders/${pinned?.id}/shipper`, { method: 'PATCH', token: owner, body: { shipper_id: shipperId } });
+  const onPhone = (await call('/delivery/orders', { token: shipper })).data.orders.find((o) => o.id === pinned?.id);
+  check('Trang của nhân viên giao cũng theo vị trí đã sửa', onPhone?.distance_km === fixed.data.order.distance_km, short(onPhone));
+  check('Nhân viên giao không sửa được vị trí đơn qua trang quản trị (403)', (await call(`/admin/orders/${pinned?.id}/location`, { method: 'PATCH', token: shipper, body: { map_url: '21.17, 106.05' } })).status === 403);
   // Tự tìm định vị chạy ngầm (22/11/2026): trang Đơn hàng gọi sau khi danh sách đã hiện.
   const locate = await call('/admin/orders/locate', { method: 'POST', token: accountant });
   check('Tìm định vị ngầm: kế toán gọi được, trả danh sách + số đơn còn lại', locate.status === 200 && Array.isArray(locate.data.orders) && typeof locate.data.remaining === 'number', JSON.stringify(locate.data));

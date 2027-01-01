@@ -2219,6 +2219,23 @@ Bảng chấm công mở lúc 16h00 thay cho 17h00, vẫn đóng lúc 24h00 cùn
   - Mức thuế sửa ở Quản trị → Cập nhật → Thông tin trên hoá đơn → "Thuế GTGT trên hoá đơn" (5 / 8 / 10% hoặc "Không tách thuế"). Lưu trong `invoice_info.vat_percent`, mặc định 5.
 - Schema `2026-12-25-v1`. Kiểm thử: `test/staff-tasks.mjs` (31 mục: việc cần làm, tra khách, thuế; chạy được với `TEST_TURSO=1`).
 
+## Bản đồ điều phối dùng bản đồ đường phố thật (02/01/2027)
+
+- Quản trị → Đơn hàng → "Bản đồ điều phối & giám sát giao hàng" mở ra là **bản đồ đường phố thật**, dùng như Google Maps: kéo, phóng to, toàn màn hình, "Vị trí của tôi", "Tất cả" (xem hết đơn và shipper). **Không cần khoá, không mất phí.** Thay cho "Chế độ mô phỏng" của mục 21/11/2026.
+- **Bấm một đơn**: thấy đường đi từ Kho Bồ Sơn theo đường thật, số km, số phút xe máy, shipper gần nhất, nút giao đơn và "Chỉ đường bằng Google Maps". **Bấm một shipper**: thấy cả chuyến rồi về kho.
+- **Ô tìm trên bản đồ**: gõ tên đường, số nhà, chợ, trường, công ty, khu công nghiệp. Không cần dấu, gõ dở cũng gợi ý, hiểu chữ viết tắt (kcn, ql18, bv).
+- **Đặt / sửa vị trí khách** ngay trên bản đồ: bấm đơn → "Đặt vị trí trên bản đồ" → tìm đường → chạm đúng nhà → "Lưu vị trí". Vị trí nhân viên sửa nay được ưu tiên hơn vị trí khách ghim lúc đặt (trước đây sửa xong bản đồ và lộ trình vẫn theo ghim cũ).
+- **Shipper chỉ hiện ở vị trí thật** gửi từ điện thoại (trang Giao hàng → bật chia sẻ vị trí, trong 10 phút gần nhất). Chưa có vị trí thì nằm ở ghim kho và ghi rõ "chưa có vị trí". Nút "▶ Chạy thử" cho shipper đi giả để xem thử, mặc định tắt.
+- **Khoá Google Maps** ở Cập nhật thành không bắt buộc. Có khoá thì trên bản đồ có nút đổi qua lại; khoá sai thì tự về bản đồ miễn phí. Ảnh vệ tinh, tình trạng tắc đường và Street View chỉ có khi dùng Google Maps.
+- **Nguồn dữ liệu**: nền bản đồ của OpenFreeMap (miễn phí, được dùng cho kinh doanh, không cam kết chạy liên tục), vẽ bằng MapLibre GL. Hỏng dịch vụ, mất mạng hoặc máy quá cũ thì trang dùng bản đồ sơ đồ và có nút "Thử lại". Dòng ghi nguồn ở góc dưới bản đồ là bắt buộc, không được ẩn.
+- **Tìm đường và tìm địa chỉ chạy ngay trong trình duyệt**, không gửi địa chỉ khách cho dịch vụ nào. Dữ liệu là hai tệp dựng sẵn từ OpenStreetMap (giấy phép ODbL 1.0): `frontend/src/dispatch/roads.json` (mạng đường, 11.366 km) và `places.json` (4.649 tên đường, 7.432 số nhà, 6.351 địa điểm). Khoảng mỗi năm chạy lại một lần để có đường mới:
+  - `node frontend/scripts/build-roads.mjs`
+  - `node frontend/scripts/build-places.mjs`
+- Giới hạn: không biết tắc đường, biển cấm rẽ, đường đang sửa. Nhiều nhà chưa có số trên OpenStreetMap, khi đó ô tìm đưa tới số gần nhất và ghi "gần số …".
+- **Tự dò vị trí đơn từ địa chỉ chữ** (mục 22/11/2026): máy chủ tra danh sách dựng sẵn trước, không chắc mới hỏi dịch vụ Photon. Ngày 02/01/2027 Photon không trả lời. Chỉ nhận khi địa chỉ ghi trọn tên đường / tên nơi và nơi đó ở đúng phường, xã ghi kèm (kể cả tên phường cũ); không chắc thì để trống cho nhân viên đặt.
+- `GET /api/admin/dispatch` trả thêm `geo_source`, `geo_label` cho mỗi đơn. Schema và CSP không đổi.
+- Kiểm thử: `test:roads` (10 mục, so với cách tính độc lập trên 25 cặp điểm), `test:places` (51), `test:geocode` (13), `test:routes` (41).
+
 ## Tự kiểm tra an toàn
 
 Có hai nhóm việc: nhóm máy kiểm tra hộ được, và nhóm chỉ chủ cửa hàng kiểm tra được.

@@ -75,7 +75,7 @@ export default function BusinessUpdate({ notify }) {
       loadShopSettings({ fresh: true });
       setMessage(part === 'invoice' ? 'Đã lưu thông tin hoá đơn. Hoá đơn in và khung chuyển khoản dùng thông tin mới ngay.'
         : part === 'qr' ? (qr ? 'Đã lưu mã QR. Khách chọn Chuyển khoản sẽ thấy mã mới ngay (khách đang mở trang thì tải lại trang).' : 'Đã bỏ ảnh QR riêng: khung chuyển khoản dùng mã QR mặc định.')
-        : part === 'maps' ? (mapsKey.trim() ? 'Đã lưu khoá Google Maps. Mở lại trang Đơn hàng (tải lại trang) để thấy bản đồ đường phố thật.' : 'Đã bỏ khoá Google Maps: bản đồ điều phối dùng bản đồ mô phỏng.')
+        : part === 'maps' ? (mapsKey.trim() ? 'Đã lưu khoá Google Maps. Tải lại trang Đơn hàng để dùng Google Maps.' : 'Đã bỏ khoá Google Maps: bản đồ điều phối dùng bản đồ đường phố miễn phí.')
           : part === 'sheets' ? (sheetsUrl.trim() ? 'Đã nối Google Sheet. Vào trang Chấm công bấm "Đồng bộ Google Sheet" để gửi thử.' : 'Đã ngắt Google Sheet: chấm công không gửi đi nữa.')
             : part === 'sheets-secret' ? 'Đã tạo mã bí mật mới — chép lại đoạn script (có mã mới) dán đè vào Apps Script rồi Triển khai lại.'
           : 'Đã lưu thông báo. Trang khách cập nhật trong khoảng 30 giây.');
@@ -206,9 +206,10 @@ export default function BusinessUpdate({ notify }) {
       </section>
 
       <section className="form-card flat">
-        <h2>Khoá Google Maps (bản đồ điều phối giao hàng)</h2>
+        <h2>Khoá Google Maps (không bắt buộc)</h2>
         <p className="field-help">
-          Dán khoá vào đây thì bản đồ ở trang Đơn hàng chuyển từ sơ đồ mô phỏng sang <b>bản đồ đường phố thật</b> (Bồ Sơn, Kinh Bắc, Võ Cường…).
+          Bản đồ ở trang Đơn hàng đã là <b>bản đồ đường phố thật, miễn phí, không cần khoá</b>. Chỉ dán khoá vào đây nếu muốn dùng thêm <b>Google Maps</b>;
+          có khoá thì trên bản đồ có nút đổi qua lại giữa hai loại.
           Cách lấy khoá: vào console.cloud.google.com → tạo dự án → APIs &amp; Services → bật <b>Maps JavaScript API</b> → Credentials → <b>Create API key</b>.
           Nên giới hạn khoá: Application restrictions = <b>Websites</b>, thêm <code>https://gaokinhbac.com/*</code> và <code>https://www.gaokinhbac.com/*</code>.
           Chỉ cần bật <b>Maps JavaScript API</b> (trang không dùng Geocoding của Google — định vị theo địa chỉ dùng bản đồ miễn phí OpenStreetMap).

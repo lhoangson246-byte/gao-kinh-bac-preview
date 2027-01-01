@@ -1,6 +1,6 @@
 // Tự tìm định vị từ địa chỉ chữ (22/11/2026): chọn đúng kết quả bản đồ khớp địa chỉ nhất. Không gọi ra mạng.
 // Cách chạy: node test/geocode.mjs
-import { fold, pickBest, scoreCandidate, searchText, simplifiedText } from '../src/geocode.js';
+import { fold, geocodeAddress, pickBest, scoreCandidate, searchText, simplifiedText } from '../src/geocode.js';
 
 const results = [];
 const check = (name, ok, extra = '') => results.push(`${ok ? 'PASS' : 'FAIL'}  ${name}${!ok && extra ? `  — ${extra}` : ''}`);
@@ -39,9 +39,20 @@ check('Cùng tên đường: chọn đúng phường ghi trong địa chỉ (Vũ
 check('Kết quả ngoài tỉnh Bắc Ninh bị bỏ', pickBest([f('Chung cư Cao Nguyên', 'Đường Lý Thánh Tông', '', 'Hà Nội', 21.03, 105.5)], 'chung cư cao nguyên') === null);
 check('Không đủ khớp thì không gán bừa', pickBest([f('Quán Phở Ngon', 'Đường Trần Phú', '', 'Từ Sơn', 21.12, 105.97)], 'chung cư cao nguyên - võ cường') === null);
 
+// Danh sách đóng gói sẵn trước, không chắc mới hỏi dịch vụ Photon (02/01/2027). Chặn mạng và ghi lại mọi lần định gọi ra.
+const asked = [];
+const realFetch = globalThis.fetch;
+globalThis.fetch = async (url) => { asked.push(new URL(url).searchParams.get('q')); throw new Error('chặn mạng'); };
+delete process.env.GEO_RESOLVE;
+const known = await geocodeAddress('241 đường Nguyễn Trãi, Võ Cường, Bắc Ninh');
+check('Địa chỉ có trong danh sách đóng gói: ra đúng nhà, không gọi ra ngoài', Math.abs(known?.lat - 21.1732) < 0.001 && Math.abs(known?.lng - 106.0619) < 0.001
+  && known.label === '241 Đường Nguyễn Trãi, Phường Võ Cường, Bắc Ninh' && !asked.length, JSON.stringify({ known, asked }));
+check('Địa chỉ không chắc: hỏi dịch vụ ngoài; dịch vụ hỏng thì để trống, không báo lỗi', (await geocodeAddress('Xóm Mới sau đình')) === null && asked[0] === 'Xóm Mới sau đình, Bắc Ninh', JSON.stringify(asked));
+check('Địa chỉ trống: không lỗi', (await geocodeAddress('')) === null && (await geocodeAddress(null)) === null);
+asked.length = 0;
 process.env.GEO_RESOLVE = '0';
-const { geocodeAddress } = await import('../src/geocode.js');
-check('GEO_RESOLVE=0: không gọi ra mạng', (await geocodeAddress('chung cư cao nguyên')) === null);
+check('GEO_RESOLVE=0: không dò, không gọi ra mạng', (await geocodeAddress('241 đường Nguyễn Trãi, Võ Cường')) === null && !asked.length);
+globalThis.fetch = realFetch;
 
 console.log(results.join('\n'));
 const failed = results.filter((r) => r.startsWith('FAIL')).length;

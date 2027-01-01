@@ -784,7 +784,8 @@ export default function Admin() {
                     </div>
                   )}
                   {canManageOrders && !transferOnly && (
-                    <DispatchPanel shippers={shippers} onChanged={(message) => { notify(message); reload({ refreshProducts: false }); }} />
+                    <DispatchPanel shippers={shippers} onChanged={(message) => { notify(message); reload({ refreshProducts: false }); }}
+                                   onOrderChange={(id, patch) => setOrders((cur) => cur.map((o) => (o.id === id ? { ...o, ...patch } : o)))} />
                   )}
                   <div className="filter-bar" aria-label="Lọc đơn theo trạng thái" ref={filterRef}>
                     {FILTERS.map(([value, label]) => {

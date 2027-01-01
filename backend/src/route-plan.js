@@ -5,7 +5,7 @@ import { MAP_ONLY_ADDRESS } from './map-link.js';
 /**
  * Tính khoảng cách và lộ trình giao hàng từ Kho Bồ Sơn (20/11/2026).
  *
- *  - Mỗi đơn lấy toạ độ theo thứ tự: vị trí khách ghim lúc đặt (delivery_lat/lng) → toạ độ nằm trong link
+ *  - Mỗi đơn lấy toạ độ theo thứ tự: vị trí nhân viên đã sửa → vị trí khách ghim lúc đặt (delivery_lat/lng) → toạ độ nằm trong link
  *    Google Maps → link rút gọn maps.app.goo.gl đã mở ra (lưu ở geo_lat/geo_lng) → định vị đã lưu của khách
  *    quen cùng số điện thoại và cùng địa chỉ.
  *  - Khoảng cách là đường chim bay (công thức haversine), không gọi dịch vụ bản đồ trả phí. Đường đi thật
@@ -95,10 +95,15 @@ export async function resolveMapLink(href, { timeoutMs = 3500 } = {}) {
   return null;
 }
 
-/** Toạ độ của đơn đã có sẵn (không cần mạng). */
+/**
+ * Toạ độ của đơn đã có sẵn (không cần mạng). geo_source 'map' trên đơn khách có ghim nghĩa là nhân viên đã sửa định vị,
+ * nên được ưu tiên hơn vị trí khách ghim (02/01/2027; trước đây sửa xong bản đồ vẫn theo ghim cũ).
+ */
 export function orderPoint(order) {
-  return point(order.delivery_lat, order.delivery_lng)
-    || point(order.geo_lat, order.geo_lng)
+  const saved = point(order.geo_lat, order.geo_lng);
+  return (order.geo_source === 'map' && saved)
+    || point(order.delivery_lat, order.delivery_lng)
+    || saved
     || coordsFromUrl(order.map_url)
     || null;
 }

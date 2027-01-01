@@ -5,9 +5,9 @@
  *   {
  *     id, full_name, avatar_url,             // từ máy chủ (GET /api/admin/dispatch)
  *     status: 'delivering' | 'done' | 'idle', // Đang giao (✕ đỏ) / Đã giao xong (✓ xanh) / Chưa bắt đầu
- *     lat, lng,                              // vị trí đang vẽ trên bản đồ
- *     source: 'live' | 'simulated',          // vị trí thật từ điện thoại hay đang mô phỏng
- *     path: [{lat,lng}], leg, progress,      // đường mô phỏng: kho → các đơn → về kho
+ *     lat, lng,                              // vị trí đang vẽ trên bản đồ ('unknown': coi như đang ở kho)
+ *     source: 'live' | 'simulated' | 'unknown', // vị trí thật từ điện thoại / đang chạy thử / chưa có vị trí
+ *     path: [{lat,lng}], leg, progress,      // đường đi: kho → các đơn → về kho (dùng khi chạy thử)
  *     orderIds: [id…]                        // đơn đang giữ (theo thứ tự lộ trình)
  *   }
  *
@@ -32,11 +32,16 @@ function demoLoop(center, radiusKm, phase) {
   });
 }
 
-/** Tạo đội shipper từ dữ liệu máy chủ. Không có ai (chưa tạo tài khoản giao hàng) thì thêm 1 shipper mô phỏng để thử. */
-export function createFleet(data) {
+/**
+ * Tạo đội shipper từ dữ liệu máy chủ. Mặc định chỉ dùng vị trí thật: ai chưa gửi vị trí thì 'unknown' (02/01/2027).
+ *  - simulate: chạy thử — shipper chưa có vị trí thật được cho đi giả trên đường của mình; không có ai (chưa tạo tài
+ *    khoản giao hàng) thì thêm 1 shipper mô phỏng.
+ *  - trace(điểm dừng): đổi các điểm dừng thành đường đi thật; không đưa thì nối thẳng.
+ */
+export function createFleet(data, { simulate = false, trace = (stops) => stops } = {}) {
   const wh = { lat: data.warehouse.lat, lng: data.warehouse.lng };
   const located = data.orders.filter((o) => o.located);
-  const list = data.shippers.length ? data.shippers : [{ id: 'demo', full_name: 'Shipper mô phỏng', avatar_url: null, status: 'delivering', route: { stops: [] }, location: null, demo: true }];
+  const list = data.shippers.length || !simulate ? data.shippers : [{ id: 'demo', full_name: 'Shipper mô phỏng', avatar_url: null, status: 'delivering', route: { stops: [] }, location: null, demo: true }];
   return list.map((s, index) => {
     const stops = s.route?.stops || [];
     let path;
@@ -46,14 +51,14 @@ export function createFleet(data) {
     // Chỗ đứng chờ ở kho (xếp vòng quanh kho cho khỏi chồng lên nhau) khi chưa đi giao.
     const park = demoLoop(wh, 0.22, (index / Math.max(list.length, 1)) * 2 * Math.PI)[0];
     const live = s.location && Number.isFinite(s.location.lat) && Number.isFinite(s.location.lng);
-    const start = s.status === 'delivering' ? path[0] : park;
+    const start = simulate && s.status !== 'delivering' ? park : wh;
     return {
       id: s.id, full_name: s.full_name, avatar_url: s.avatar_url || null, demo: !!s.demo,
       status: s.status, active_count: s.active_count || 0, done_today: s.done_today || 0,
       orderIds: stops.map((p) => p.id),
-      path, park, leg: 0, progress: 0,
+      path: trace(path), park, leg: 0, progress: 0,
       lat: live ? s.location.lat : start.lat, lng: live ? s.location.lng : start.lng,
-      source: live ? 'live' : 'simulated',
+      source: live ? 'live' : simulate ? 'simulated' : 'unknown',
       // Giờ (Việt Nam) và sai số của vị trí thật gần nhất.
       live_at: live && s.location.at ? new Date(`${String(s.location.at).replace(' ', 'T')}Z`).toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Ho_Chi_Minh' }) : null,
       accuracy: live && Number.isFinite(s.location.accuracy) ? Math.round(s.location.accuracy) : null,
@@ -112,7 +117,7 @@ export function applyShipperUpdate(fleet, { shipper_id, lat, lng, status }) {
 }
 
 /**
- * Gộp dữ liệu mới tải từ máy chủ vào đội đang chạy (tự làm mới mỗi 30 giây) mà shipper không nhảy về kho:
+ * Gộp dữ liệu mới tải từ máy chủ vào đội đang chạy thử (tự làm mới mỗi 15 giây) mà shipper không nhảy về kho:
  * giữ vị trí hiện tại; lộ trình đổi thì đi tiếp từ chỗ đang đứng theo lộ trình mới. Trạng thái người dùng
  * vừa bấm thử (manual) được giữ nguyên.
  */
@@ -139,9 +144,13 @@ export function mergeFleet(old, fresh) {
   });
 }
 
-/** Shipper gần một điểm nhất (km đường chim bay), xếp tăng dần. */
+/**
+ * Shipper gần một điểm nhất (km đường chim bay), xếp tăng dần. Người đang đi giao mà chưa gửi vị trí thì không biết
+ * đang ở đâu nên không xếp; người chưa đi giao thì tính từ kho.
+ */
 export function nearestShippers(fleet, point, limit = 3) {
   return fleet
+    .filter((s) => s.source !== 'unknown' || s.status !== 'delivering')
     .map((s) => ({ shipper: s, km: haversineKm(s, point) }))
     .sort((a, b) => a.km - b.km)
     .slice(0, limit);

@@ -2,7 +2,8 @@
  * ======================================================================================================
  *  KHOÁ GOOGLE MAPS — CHỈ SỬA Ở MỘT CHỖ NÀY
  * ======================================================================================================
- *  Bản đồ điều phối giao hàng (Quản trị → Đơn hàng → Bản đồ điều phối) dùng Google Maps JavaScript API.
+ *  KHÔNG BẮT BUỘC (02/01/2027): bản đồ điều phối giao hàng (Quản trị → Đơn hàng → Bản đồ điều phối) chạy bằng bản đồ
+ *  đường phố miễn phí, không cần khoá (xem dispatch/streetMap.js). Chỉ điền khoá khi muốn dùng thêm Google Maps.
  *
  *  Cách điền khoá (chọn 1 trong 2):
  *   1. Khuyên dùng: trên Vercel → Project → Settings → Environment Variables, thêm
@@ -15,8 +16,7 @@
  *    https://gaokinhbac.com/*  và  https://www.gaokinhbac.com/*
  *  (khoá trình duyệt luôn nhìn thấy được trong trang, giới hạn tên miền để người khác không dùng ké được).
  *
- *  Chưa có khoá: bản đồ tự chuyển sang CHẾ ĐỘ MÔ PHỎNG (bản đồ sơ đồ vẽ ngay trong trang, vẫn có ghim đơn,
- *  shipper di chuyển, bấm xem chi tiết…) để thử giao diện ngay.
+ *  Khoá sai hoặc hết lượt: bản đồ tự về bản đồ đường phố miễn phí.
  * ======================================================================================================
  */
 export const GOOGLE_MAPS_API_KEY = import.meta.env.VITE_GOOGLE_MAPS_API_KEY || 'YOUR_GOOGLE_MAPS_API_KEY';

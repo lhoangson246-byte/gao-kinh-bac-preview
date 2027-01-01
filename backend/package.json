@@ -42,6 +42,8 @@
     "test:business": "node test/business.mjs",
     "test:routes": "node test/routes.mjs",
     "test:geocode": "node test/geocode.mjs",
+    "test:roads": "node test/roads.mjs",
+    "test:places": "node test/places.mjs",
     "test:prices": "node test/prices.mjs",
     "test:sheets": "node test/sheets.mjs",
     "test:chat": "node test/chat.mjs",
